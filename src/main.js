@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '../vendor/three.module.min.js';
 import { SkySystem } from './sky.js';
 import { createTerrain, buildTerrainGrid, gridHeight, terrainHeight, WORLD_SIZE, WATER_LEVEL, surfaceWeights } from './terrain.js';
 import { SDFScene } from './sdf.js';

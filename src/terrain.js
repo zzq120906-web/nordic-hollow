@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '../vendor/three.module.min.js';
 import { pfbm, texMud, texGrassGround, texRock, texSnow } from './textures.js';
 import { NOISE_GLSL } from './glsl.js';
 

@@ -128,6 +128,37 @@
   </div>
 </div>
 
+<script>
+  // 先带进度地下载渲染引擎（three.js），避免首屏长时间无反馈
+  (function () {
+    var el = document.getElementById('load-text');
+    var bar = document.getElementById('bar');
+    var show = function (txt, pct) {
+      if (el) el.textContent = txt;
+      if (bar && pct != null) bar.style.width = (pct * 100).toFixed(1) + '%';
+    };
+    var url = './vendor/three.module.min.js';
+    show('下载渲染引擎…', 0.01);
+    var t0 = Date.now();
+    fetch(url, { cache: 'force-cache' }).then(function (res) {
+      if (!res.ok || !res.body) { show('初始化…', 0.02); return; }
+      var total = Number(res.headers.get('content-length')) || 687458;
+      var reader = res.body.getReader();
+      var got = 0;
+      var pump = function () {
+        return reader.read().then(function (r) {
+          if (r.done) { show('引擎就绪，开始生成场景…', 0.045); return; }
+          got += r.value.length;
+          var mb = function (v) { return (v / 1048576).toFixed(2); };
+          show('下载渲染引擎 ' + mb(got) + ' / ' + mb(total) + ' MB', 0.02 + 0.025 * Math.min(1, got / total));
+          return pump();
+        });
+      };
+      return pump();
+    }).catch(function () { show('初始化…', 0.02); });
+    window.__engineT0 = t0;
+  })();
+</script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

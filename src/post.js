@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '../vendor/three.module.min.js';
 
 /* =====================================================================
    后期处理：HDR → 时间抗锯齿 → 泛光 → ACES 色调映射 → 电影级收尾

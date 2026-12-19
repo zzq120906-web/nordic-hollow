@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '../vendor/three.module.min.js';
 import { SKY_GLSL } from './sky.js';
 import { NOISE_GLSL } from './glsl.js';
 import { terrainHeight, terrainNormal, WATER_LEVEL, WORLD_SIZE, surfaceWeights, distToPolyline } from './terrain.js';

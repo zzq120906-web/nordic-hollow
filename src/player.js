@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '../vendor/three.module.min.js';
 import { terrainHeight, WATER_LEVEL } from './terrain.js';
 
 /* =====================================================================

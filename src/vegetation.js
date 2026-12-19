@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeos, mulberry32, boxMatrix } from './utils.js';
 import { terrainHeight, terrainNormal, surfaceWeights, WATER_LEVEL } from './terrain.js';
 import { texPineNeedles, texAutumnLeaves, texReeds, texBarkPine, texBarkBirch, makeMat } from './textures.js';
