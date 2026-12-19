@@ -53,8 +53,19 @@ src/materials.js      三平面映射材质
 src/vegetation.js     草叶、芦苇、松树、白桦、枯树、岩石
 src/world.js          村庄、建筑、道具、植被布点
 src/player.js         姿态状态机、碰撞、翻越、体力
-src/post.js           TAA / 泛光 / 色调映射
-vendor/three.module.js three.js r169
+src/post.js           TAA / SSAO / 泛光 / 色调映射
+src/app.min.js        打包产物（index.html 实际加载的入口）
+vendor/three.module.min.js  three.js r169（压缩版）
+build.mjs             esbuild 打包脚本
+```
+
+## 构建
+
+页面加载的是 `src/app.min.js`（three 与全部模块打成一个压缩文件，减少线上请求数）。改完 `src/` 后重新打包：
+
+```bash
+npm i -D esbuild
+node build.mjs
 ```
 
 ## 本地运行
