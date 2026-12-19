@@ -150,7 +150,7 @@ function build(name, size, fn, opt = {}) {
 
 /** 北欧法鲁红木墙板：竖向木板 + 剥落红漆 + 风化灰木 */
 export function texWoodRed() {
-  return build('woodRed', 512, (u, v, p) => {
+  return build('woodRed', 384, (u, v, p) => {
     const boards = 9;                 // 每张贴图 9 块板
     const bf = v * boards;
     const bi = Math.floor(bf);
@@ -187,7 +187,7 @@ export function texWoodRed() {
 
 /** 风化灰木（棚屋、栅栏、木板） */
 export function texWoodGrey() {
-  return build('woodGrey', 512, (u, v, p) => {
+  return build('woodGrey', 384, (u, v, p) => {
     const boards = 8;
     const bf = v * boards, bi = Math.floor(bf), bl = bf - bi;
     const gap = smoothstep(0.0, 0.03, bl) * smoothstep(1.0, 0.97, bl);
@@ -210,7 +210,7 @@ export function texWoodGrey() {
 
 /** 室内地板 / 老木板 */
 export function texWoodFloor() {
-  return build('woodFloor', 512, (u, v, p) => {
+  return build('woodFloor', 384, (u, v, p) => {
     const rows = 6;
     const rf = u * rows, ri = Math.floor(rf), rl = rf - ri;
     const seg = pnoise(ri * 5.1, 1.7, 64) * 0.5 + 0.5;
@@ -228,7 +228,7 @@ export function texWoodFloor() {
 
 /** 毛石墙（地基、井、墓室） */
 export function texStoneWall() {
-  return build('stoneWall', 512, (u, v, p) => {
+  return build('stoneWall', 384, (u, v, p) => {
     // 不规则石块：用域变形 + 单元格
     const wx = u * 6 + pfbm(u * 3, v * 3, 3, 8) * 0.55;
     const wy = v * 8 + pfbm(u * 3 + 11, v * 3 + 7, 3, 8) * 0.55;
@@ -258,7 +258,7 @@ export function texStoneWall() {
 
 /** 灰白抹灰墙（北欧农舍） */
 export function texPlaster() {
-  return build('plaster', 512, (u, v, p) => {
+  return build('plaster', 384, (u, v, p) => {
     const n = pfbm(u * 6, v * 6, 5, 8, 0.55);
     const fine = pfbm(u * 24, v * 24, 3, 32, 0.5);
     // 裂缝
@@ -277,7 +277,7 @@ export function texPlaster() {
 
 /** 锈蚀瓦楞铁皮屋顶 */
 export function texMetalRoof() {
-  return build('metalRoof', 512, (u, v, p) => {
+  return build('metalRoof', 384, (u, v, p) => {
     const ribs = 10;
     const rib = Math.abs(Math.sin(v * Math.PI * ribs));
     const rustN = pfbm(u * 5, v * 5, 6, 8, 0.55);
@@ -323,7 +323,7 @@ export function texBarkBirch() {
 
 /** 花岗岩 / 巨石 */
 export function texRock() {
-  return build('rock', 512, (u, v, p) => {
+  return build('rock', 384, (u, v, p) => {
     const n = pfbm(u * 4, v * 4, 6, 8, 0.55);
     const cr = Math.abs(pfbm(u * 6 + 3, v * 6 + 1, 5, 8, 0.6));
     const cracks = smoothstep(0.02, 0.0, cr);
@@ -341,7 +341,7 @@ export function texRock() {
 
 /** 湿泥地（地形层） */
 export function texMud() {
-  return build('mud', 512, (u, v, p) => {
+  return build('mud', 384, (u, v, p) => {
     const n = pfbm(u * 3, v * 3, 6, 8, 0.6);
     const clumps = pfbm(u * 14, v * 14, 4, 16, 0.55);
     const stones = smoothstep(0.72, 0.86, pfbm(u * 22 + 5, v * 22 + 3, 3, 32, 0.5) * 0.5 + 0.5);
@@ -357,7 +357,7 @@ export function texMud() {
 
 /** 草地层（贴地细节，草叶由几何体提供） */
 export function texGrassGround() {
-  return build('grassGround', 512, (u, v, p) => {
+  return build('grassGround', 384, (u, v, p) => {
     const n = pfbm(u * 4, v * 4, 5, 8, 0.55);
     const blades = pfbm(u * 40, v * 40, 3, 64, 0.5);
     const dry = smoothstep(0.1, 0.75, pfbm(u * 2.5 + 7, v * 2.5 + 2, 4, 8, 0.6) * 0.5 + 0.5);
@@ -371,7 +371,7 @@ export function texGrassGround() {
 
 /** 积雪层 */
 export function texSnow() {
-  return build('snow', 512, (u, v, p) => {
+  return build('snow', 384, (u, v, p) => {
     const n = pfbm(u * 6, v * 6, 5, 8, 0.55);
     const fine = pfbm(u * 40, v * 40, 2, 64, 0.5);
     const dirt = smoothstep(0.6, 0.95, pfbm(u * 3 + 2, v * 3 + 9, 4, 8, 0.6) * 0.5 + 0.5);

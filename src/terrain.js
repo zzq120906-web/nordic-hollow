@@ -46,8 +46,7 @@ export const POND = { x: 43, z: 31, r: 15.5 };
 export const BARROW = { x: 57, z: -53, r: 10.5 };
 
 /** 地面高度（米） */
-export function terrainHeight(x, z) {
-  // 大尺度丘陵
+export function terrainHeight(x, z) {  // 大尺度丘陵
   let h = 7.9 * pfbm(x * 0.0125 + 13.7, z * 0.0125 - 4.2, 4, 4096, 0.5);
   h += 2.35 * pfbm(x * 0.041 - 7.1, z * 0.041 + 2.9, 3, 4096, 0.5);
   h += 0.5 * pfbm(x * 0.155 + 3.3, z * 0.155 - 8.8, 2, 4096, 0.5);
@@ -112,11 +111,54 @@ export function terrainNormal(x, z, out = new THREE.Vector3()) {
   return out;
 }
 
+/* -------- 高度/坡度缓存网格（生成期加速） -------- */
+let GRID = null;
+
+/** 预采样高度与坡度：一次性算 N² 个高度，法线用邻点差分 */
+export function buildTerrainGrid(N = 385) {
+  const n = N + 1;
+  const step = WORLD_SIZE / N;
+  const h = new Float32Array(n * n);
+  const slope = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) {
+    const z = -HALF + j * step;
+    for (let i = 0; i < n; i++) h[j * n + i] = terrainHeight(-HALF + i * step, z);
+  }
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const i0 = i > 0 ? i - 1 : i, i1 = i < n - 1 ? i + 1 : i;
+      const j0 = j > 0 ? j - 1 : j, j1 = j < n - 1 ? j + 1 : j;
+      const dx = (h[j * n + i1] - h[j * n + i0]) / ((i1 - i0) * step || 1);
+      const dz = (h[j1 * n + i] - h[j0 * n + i]) / ((j1 - j0) * step || 1);
+      slope[j * n + i] = 1 - 1 / Math.hypot(dx, 1, dz);
+    }
+  }
+  GRID = { n, N, step, h, slope };
+  return GRID;
+}
+
+/** 网格插值取高度与坡度 */
+export function gridHeight(x, z) {
+  if (!GRID) return { h: terrainHeight(x, z), slope: 0 };
+  const g = GRID;
+  let fx = (x + HALF) / g.step, fz = (z + HALF) / g.step;
+  fx = fx < 0 ? 0 : fx > g.N ? g.N : fx;
+  fz = fz < 0 ? 0 : fz > g.N ? g.N : fz;
+  const i = Math.min(g.N - 1, Math.floor(fx)), j = Math.min(g.N - 1, Math.floor(fz));
+  const tx = fx - i, tz = fz - j;
+  const o = j * g.n + i;
+  const h = (g.h[o] * (1 - tx) + g.h[o + 1] * tx) * (1 - tz)
+    + (g.h[o + g.n] * (1 - tx) + g.h[o + g.n + 1] * tx) * tz;
+  const s = (g.slope[o] * (1 - tx) + g.slope[o + 1] * tx) * (1 - tz)
+    + (g.slope[o + g.n] * (1 - tx) + g.slope[o + g.n + 1] * tx) * tz;
+  return { h, slope: s };
+}
+
 /** 材质权重（JS 侧，用于遮罩烘焙与植被散布） */
 export function surfaceWeights(x, z) {
-  const h = terrainHeight(x, z);
-  const n = terrainNormal(x, z, _tmpN);
-  const slope = 1 - n.y;
+  const gs = gridHeight(x, z);
+  const h = gs.h;
+  const slope = gs.slope;
   const dRoad = distToPolyline(x, z, ROAD_PTS);
 
   // 泥：低洼、平缓、噪声斑块
@@ -158,24 +200,36 @@ export function isOpenGround(x, z, minH = 0.35) {
    地形网格 + 材质
    ===================================================================== */
 export function createTerrain() {
-  const N = 300;
+  const N = 260;
   const verts = (N + 1) * (N + 1);
   const pos = new Float32Array(verts * 3);
   const nrm = new Float32Array(verts * 3);
   const uv = new Float32Array(verts * 2);
   const step = WORLD_SIZE / N;
-  const n = new THREE.Vector3();
+  const ys = new Float32Array(verts);
 
+  // 顶点高度：优先用预采样网格插值（无缓存时退回解析高度）
   for (let j = 0; j <= N; j++) {
     for (let i = 0; i <= N; i++) {
       const idx = j * (N + 1) + i;
       const x = -HALF + i * step;
       const z = -HALF + j * step;
-      const y = terrainHeight(x, z);
+      const y = GRID ? gridHeight(x, z).h : terrainHeight(x, z);
+      ys[idx] = y;
       pos[idx * 3] = x; pos[idx * 3 + 1] = y; pos[idx * 3 + 2] = z;
-      terrainNormal(x, z, n);
-      nrm[idx * 3] = n.x; nrm[idx * 3 + 1] = n.y; nrm[idx * 3 + 2] = n.z;
       uv[idx * 2] = x / 8; uv[idx * 2 + 1] = z / 8;
+    }
+  }
+  // 法线：高度数组差分（不重复采样地形函数）
+  for (let j = 0; j <= N; j++) {
+    for (let i = 0; i <= N; i++) {
+      const idx = j * (N + 1) + i;
+      const i0 = i > 0 ? i - 1 : i, i1 = i < N ? i + 1 : i;
+      const j0 = j > 0 ? j - 1 : j, j1 = j < N ? j + 1 : j;
+      const dx = (ys[j * (N + 1) + i1] - ys[j * (N + 1) + i0]) / ((i1 - i0) * step || 1);
+      const dz = (ys[j1 * (N + 1) + i] - ys[j0 * (N + 1) + i]) / ((j1 - j0) * step || 1);
+      const L = Math.hypot(dx, 1, dz) || 1;
+      nrm[idx * 3] = -dx / L; nrm[idx * 3 + 1] = 1 / L; nrm[idx * 3 + 2] = -dz / L;
     }
   }
   const idxArr = new Uint32Array(N * N * 6);
@@ -195,7 +249,7 @@ export function createTerrain() {
   geo.computeBoundingSphere();
 
   // ---- 遮罩贴图（R=mud G=rock B=snow A=road）----
-  const MS = 384;
+  const MS = 256;
   const maskData = new Uint8Array(MS * MS * 4);
   for (let j = 0; j < MS; j++) {
     for (let i = 0; i < MS; i++) {

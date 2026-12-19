@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { SkySystem } from './sky.js';
-import { createTerrain, terrainHeight, WORLD_SIZE, WATER_LEVEL, surfaceWeights } from './terrain.js';
+import { createTerrain, buildTerrainGrid, gridHeight, terrainHeight, WORLD_SIZE, WATER_LEVEL, surfaceWeights } from './terrain.js';
 import { SDFScene } from './sdf.js';
 import { World } from './world.js';
 import { Player, STANCE } from './player.js';
@@ -61,7 +61,7 @@ function buildHeightTexture() {
     for (let i = 0; i < N; i++) {
       const x = -WORLD_SIZE / 2 + (i + 0.5) / N * WORLD_SIZE;
       const z = -WORLD_SIZE / 2 + (j + 0.5) / N * WORLD_SIZE;
-      const hn = Math.min(1, Math.max(0, (terrainHeight(x, z) - H_MIN) / (H_MAX - H_MIN)));
+      const hn = Math.min(1, Math.max(0, (gridHeight(x, z).h - H_MIN) / (H_MAX - H_MIN)));
       const v = Math.round(hn * 65535);
       const o = (j * N + i) * 4;
       data[o] = (v >> 8) & 255;
@@ -100,6 +100,8 @@ async function init() {
   if (qp.get('taa') === '0') state.quality.taa = false;
   if (qp.get('grass')) state.quality.grassCount = Number(qp.get('grass'));
   window.__noShadows = qp.get('shadows') === '0';
+  const __t0 = performance.now();
+  const mark = (n) => { if (qp.get('t')) console.log('[T]', n, Math.round(performance.now() - __t0)); };
   post = new PostFX(renderer, state.quality);
   resize();
   if (window.__noShadows) renderer.shadowMap.enabled = false;
@@ -111,20 +113,28 @@ async function init() {
   sky.refreshEnv();
   sky.applyWeather('clear', true);
 
-  setProgress(0.08, '构建地形高度场…');
+  setProgress(0.06, '预采样地形高度场…');
+  await nextFrame();
+  buildTerrainGrid(321);
+  mark('grid');
+
+  setProgress(0.14, '构建地形网格与材质…');
   await nextFrame();
   terrain = createTerrain();
+  mark('terrain');
   scene.add(terrain.mesh);
 
   setProgress(0.34, '采样地表数据…');
   await nextFrame();
   heightTex = buildHeightTexture();
+  mark('heightTex');
 
   setProgress(0.42, '搭建村庄建筑…');
   await nextFrame();
   sdfScene = new SDFScene(state.quality);
   world = new World(scene, sdfScene, state.quality, sky);
-  world.build(heightTex, (v) => setProgress(0.42 + v * 0.24, null));
+  world.build(heightTex, (v) => { setProgress(0.42 + v * 0.24, null); mark('build ' + v); });
+  mark('world.build');
 
   setProgress(0.68, '烘焙场景光线追踪代理…');
   await nextFrame();
@@ -133,11 +143,13 @@ async function init() {
   setProgress(0.78, '注入河湖水面…');
   await nextFrame();
   world.buildWater(sky, state.quality);
+  mark('water');
   sky.applyWeather('clear', true);
 
   setProgress(0.84, '播种草地与芦苇…');
   await nextFrame();
   world.buildVegetation(state.quality, (v) => setProgress(0.84 + v * 0.1, null));
+  mark('vegetation');
 
   setProgress(0.94, '装配摄影机与人物…');
   await nextFrame();
@@ -145,14 +157,23 @@ async function init() {
     onFootstep: (stance, running) => {},
   });
   world.grass.rebuild(player.pos);
+  mark('grass.rebuild');
   world.tallGrass.rebuild(player.pos);
+  mark('tall.rebuild');
 
   rain = new Particles(scene, 2600, { size: 1.5, color: 0xb9cddd, streak: 1.0 });
   dust = new Particles(scene, 500, { size: 0.8, color: 0xffe6bc });
 
+  setProgress(0.97, '编译着色器…');
+  await nextFrame();
+  if (renderer.compileAsync) { try { await renderer.compileAsync(scene, camera); } catch (e) {} }
+  mark('shaders');
+
   setProgress(1.0, '准备就绪');
   // 首帧
   renderFrame(0.016);
+  mark('firstframe');
+  stopLoadClock();
   $('loading').classList.add('done');
   $('start').classList.add('show');
   document.body.classList.add('ready');
@@ -242,7 +263,8 @@ function readKeys() {
 }
 
 canvas.addEventListener('mousedown', (e) => {
-  if (e.button === 0 && !state.locked && !input.usingTouch) canvas.requestPointerLock();
+  if (e.button !== 0 || state.locked || input.usingTouch) return;
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (err) {}
 });
 document.addEventListener('pointerlockchange', () => {
   state.locked = document.pointerLockElement === canvas;
@@ -479,13 +501,58 @@ function bindUI() {
   });
   $('btn-settings').addEventListener('click', toggleSettings);
   $('btn-close-settings').addEventListener('click', toggleSettings);
-  $('start').addEventListener('click', () => {
-    canvas.requestPointerLock();
+  const enterGame = (ev) => {
+    if (ev && ev.cancelable) ev.preventDefault();
+    // 先退遮罩：移动端没有 pointer lock，锁失败也不能卡住
+    $('start').classList.remove('show');
+    document.body.classList.add('playing');
+    state.started = true;
+    if (input.usingTouch) { updateHudVisibility(); return; }
+    try {
+      const p = canvas.requestPointerLock();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (e) { /* 桌面浏览器拒绝锁指针时也能正常游玩（按住左键看视角） */ }
+    updateHudVisibility();
+  };
+  $('start').addEventListener('click', enterGame);
+  $('start').addEventListener('touchend', enterGame, { passive: false });
+  document.addEventListener('pointerlockerror', () => {
+    state.locked = false;
     $('start').classList.remove('show');
   });
   document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === state.tier));
   setWeather('clear');
   updateHudVisibility();
+}
+
+/* ---------------- 加载计时 / 慢机兜底 ---------------- */
+let loadClock = null;
+const qp0 = new URLSearchParams(location.search);
+const forcedLow = qp0.get('tier') === 'low';
+function startLoadClock() {
+  const t0 = performance.now();
+  const el = $('load-time');
+  const hint = $('load-hint');
+  const low = $('btn-low');
+  if (low && !forcedLow) {
+    low.addEventListener('click', (e) => {
+      e.stopPropagation();
+      try { localStorage.setItem('nr.tier', 'low'); } catch (err) {}
+      location.replace(location.pathname + '?tier=low');
+    });
+  } else if (low) {
+    low.remove();
+  }
+  loadClock = setInterval(() => {
+    if (!el) return;
+    const s = (performance.now() - t0) / 1000;
+    el.textContent = s.toFixed(1) + 's';
+    if (s > 8 && hint) hint.textContent = '正在编译光线追踪着色器';
+    if (s > 14 && low && low.hidden) { low.hidden = false; hint.textContent = '设备较慢，可切换低画质'; }
+  }, 100);
+}
+function stopLoadClock() {
+  if (loadClock) { clearInterval(loadClock); loadClock = null; }
 }
 
 /* ---------------- 启动 ---------------- */
@@ -497,6 +564,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   bindUI();
   setupTouch();
+  startLoadClock();
   init().catch((err) => {
     console.error(err);
     $('load-text').textContent = '初始化失败：' + err.message;
