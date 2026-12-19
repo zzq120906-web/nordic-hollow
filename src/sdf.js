@@ -1,0 +1,423 @@
+import * as THREE from '../vendor/three.module.js';
+import { SKY_GLSL } from './sky.js';
+import { NOISE_GLSL } from './glsl.js';
+import { terrainHeight, terrainNormal, WATER_LEVEL, WORLD_SIZE, surfaceWeights, distToPolyline } from './terrain.js';
+
+/* =====================================================================
+   体素 SDF 场景代理 + 光线追踪水体
+   - 场景几何在构建世界时同步注册为解析 SDF 图元
+   - 烘焙为 3D 纹理（距离 + 反照率）
+   - 水面着色器逐像素执行真实光线追踪：反射光线 + 折射光线
+   ===================================================================== */
+
+const _f32 = new Float32Array(1);
+const _i32 = new Int32Array(_f32.buffer);
+function toHalf(val) {
+  _f32[0] = val;
+  const x = _i32[0];
+  let bits = (x >> 16) & 0x8000;
+  let m = (x >> 12) & 0x07ff;
+  const e = (x >> 23) & 0xff;
+  if (e < 103) return bits;
+  if (e > 142) { bits |= 0x7c00; bits |= (e === 255 ? 0 : 1) && (x & 0x007fffff); return bits; }
+  if (e < 113) { m |= 0x0800; bits |= (m >> (114 - e)) + ((m >> (113 - e)) & 1); return bits; }
+  bits |= ((e - 112) << 10) | (m >> 1);
+  bits += m & 1;
+  return bits;
+}
+
+export class SDFScene {
+  constructor(quality) {
+    this.q = quality;
+    this.prims = [];
+    this.min = new THREE.Vector3(-134, -10, -134);
+    this.max = new THREE.Vector3(134, 48, 134);
+    this.nx = quality.sdfRes;
+    this.ny = Math.round(quality.sdfRes * 0.2);
+    this.nz = quality.sdfRes;
+    this.baked = false;
+  }
+
+  /** 盒体（可带 yaw 旋转） */
+  addBox(cx, cy, cz, hx, hy, hz, yaw = 0, color = 0x888888) {
+    this.prims.push({ t: 0, c: cx, cy, cz, hx, hy, hz, yaw, col: new THREE.Color(color) });
+  }
+  addCyl(x1, z1, x2, z2, y1, y2, r1, r2, color = 0x777777) {
+    this.prims.push({ t: 1, x1, z1, x2, z2, y1, y2, r1, r2, col: new THREE.Color(color) });
+  }
+  addSphere(cx, cy, cz, r, color) {
+    this.prims.push({ t: 2, c: cx, cy, cz, r, col: new THREE.Color(color) });
+  }
+
+  /** 烘焙 */
+  bake(onProgress) {
+    const nx = this.nx, ny = this.ny, nz = this.nz;
+    const min = this.min, max = this.max;
+    const sx = (max.x - min.x) / nx, sy = (max.y - min.y) / ny, sz = (max.z - min.z) / nz;
+    const dist = new Float32Array(nx * ny * nz).fill(4.0);
+
+    // ---- 地形 ----
+    const grad = new Float32Array(nx * nz);
+    const hcol = new Float32Array(nx * nz);
+    const colIdx = new Float32Array(nx * nz);
+    const n3 = new THREE.Vector3();
+    for (let k = 0; k < nz; k++) {
+      for (let i = 0; i < nx; i++) {
+        const x = min.x + (i + 0.5) * sx;
+        const z = min.z + (k + 0.5) * sz;
+        const h = terrainHeight(x, z);
+        terrainNormal(x, z, n3);
+        const g = Math.sqrt(Math.max(0, 1 - n3.y * n3.y)) / Math.max(n3.y, 0.15);
+        hcol[k * nx + i] = h;
+        grad[k * nx + i] = 1 / Math.sqrt(1 + g * g);
+      }
+    }
+    for (let k = 0; k < nz; k++) {
+      for (let i = 0; i < nx; i++) {
+        const ci = k * nx + i;
+        const h = hcol[ci], gk = grad[ci];
+        for (let j = 0; j < ny; j++) {
+          const y = min.y + (j + 0.5) * sy;
+          let d = (y - h) * gk;
+          if (d < -3.5) d = -3.5;
+          dist[ci * ny + j] = d;
+        }
+      }
+    }
+    if (onProgress) onProgress(0.25);
+
+    // ---- 图元 ----
+    const ca = Math.cos, sa = Math.sin;
+    for (let pi = 0; pi < this.prims.length; pi++) {
+      const p = this.prims[pi];
+      if (p.t === 0) {
+        // OBB
+        const cy = Math.cos(p.yaw), sy2 = Math.sin(p.yaw);
+        const rad = Math.hypot(p.hx, p.hz) + 1.2;
+        const i0 = Math.max(0, Math.floor((p.c - rad - min.x) / sx)), i1 = Math.min(nx - 1, Math.ceil((p.c + rad - min.x) / sx));
+        const k0 = Math.max(0, Math.floor((p.cz - rad - min.z) / sz)), k1 = Math.min(nz - 1, Math.ceil((p.cz + rad - min.z) / sz));
+        const j0 = Math.max(0, Math.floor((p.cy - p.hy - 1.2 - min.y) / sy)), j1 = Math.min(ny - 1, Math.ceil((p.cy + p.hy + 1.2 - min.y) / sy));
+        for (let k = k0; k <= k1; k++) {
+          const z = min.z + (k + 0.5) * sz;
+          for (let i = i0; i <= i1; i++) {
+            const x = min.x + (i + 0.5) * sx;
+            const dx = x - p.c, dz = z - p.cz;
+            const lx = dx * cy - dz * sy2;
+            const lz = dx * sy2 + dz * cy;
+            const qx = Math.abs(lx) - p.hx, qz = Math.abs(lz) - p.hz;
+            if (qx > 1.4 || qz > 1.4) continue;
+            const base = (k * nx + i) * ny;
+            for (let j = j0; j <= j1; j++) {
+              const y = min.y + (j + 0.5) * sy;
+              const qy = Math.abs(y - p.cy) - p.hy;
+              const ax = Math.max(qx, 0), ay = Math.max(qy, 0), az = Math.max(qz, 0);
+              const outside = Math.sqrt(ax * ax + ay * ay + az * az);
+              const inside = Math.min(Math.max(qx, Math.max(qy, qz)), 0);
+              const d = outside + inside;
+              if (d < dist[base + j]) dist[base + j] = d;
+            }
+          }
+        }
+      } else if (p.t === 2) {
+        const i0 = Math.max(0, Math.floor((p.c - p.r - 1.2 - min.x) / sx)), i1 = Math.min(nx - 1, Math.ceil((p.c + p.r + 1.2 - min.x) / sx));
+        const k0 = Math.max(0, Math.floor((p.cz - p.r - 1.2 - min.z) / sz)), k1 = Math.min(nz - 1, Math.ceil((p.cz + p.r + 1.2 - min.z) / sz));
+        const j0 = Math.max(0, Math.floor((p.cy - p.r - 1.2 - min.y) / sy)), j1 = Math.min(ny - 1, Math.ceil((p.cy + p.r + 1.2 - min.y) / sy));
+        for (let k = k0; k <= k1; k++) {
+          const z = min.z + (k + 0.5) * sz;
+          for (let i = i0; i <= i1; i++) {
+            const x = min.x + (i + 0.5) * sx;
+            const base = (k * nx + i) * ny;
+            const dx = x - p.c, dz = z - p.cz;
+            for (let j = j0; j <= j1; j++) {
+              const y = min.y + (j + 0.5) * sy;
+              const d = Math.sqrt(dx * dx + (y - p.cy) * (y - p.cy) + dz * dz) - p.r;
+              if (d < dist[base + j]) dist[base + j] = d;
+            }
+          }
+        }
+      }
+    }
+    if (onProgress) onProgress(0.55);
+
+    // ---- 编码距离 ----
+    const RANGE = 14.0;
+    const half = new Uint16Array(nx * ny * nz);
+    for (let i = 0; i < half.length; i++) {
+      let d = dist[i];
+      if (d > RANGE) d = RANGE; else if (d < -RANGE) d = -RANGE;
+      half[i] = toHalf(d / RANGE * 0.5 + 0.5);
+    }
+    const tex = new THREE.Data3DTexture(half, nx, ny, nz);
+    tex.format = THREE.RedFormat;
+    tex.type = THREE.HalfFloatType;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping;
+    tex.unpackAlignment = 1;
+    tex.needsUpdate = true;
+    if (onProgress) onProgress(0.8);
+
+    // ---- 反照率 ----
+    const ax = Math.round(nx * 0.5), ay = Math.round(ny * 0.5), az = Math.round(nz * 0.5);
+    const acol = new Uint8Array(ax * ay * az * 4);
+    const grassC = [0.115, 0.16, 0.075], mudC = [0.115, 0.098, 0.075], rockC = [0.30, 0.30, 0.285], snowC = [0.72, 0.75, 0.80];
+    const distToPrim = new Uint8Array(ax * ay * az); // 0=terrain
+    for (let k = 0; k < az; k++) {
+      for (let i = 0; i < ax; i++) {
+        const x = min.x + (i + 0.5) * (max.x - min.x) / ax;
+        const z = min.z + (k + 0.5) * (max.z - min.z) / az;
+        const h = terrainHeight(x, z);
+        const w = surfaceWeights(x, z);
+        const base = (k * ax + i) * ay;
+        for (let j = 0; j < ay; j++) {
+          const y = min.y + (j + 0.5) * (max.y - min.y) / ay;
+          const o = (base + j) * 4;
+          let c;
+          if (y < h) {
+            c = [
+              grassC[0] * w.grass + mudC[0] * w.mud + rockC[0] * w.rock + snowC[0] * w.snow,
+              grassC[1] * w.grass + mudC[1] * w.mud + rockC[1] * w.rock + snowC[1] * w.snow,
+              grassC[2] * w.grass + mudC[2] * w.mud + rockC[2] * w.rock + snowC[2] * w.snow,
+            ];
+          } else {
+            c = [0.12, 0.13, 0.10];
+            if (y < h + 3) c = [0.09, 0.10, 0.08];
+          }
+          acol[o] = c[0] * 255; acol[o + 1] = c[1] * 255; acol[o + 2] = c[2] * 255; acol[o + 3] = 255;
+        }
+      }
+    }
+    // 图元反照率覆盖（按距离由近及远，近似覆盖）
+    for (const p of this.prims) {
+      const col = p.col;
+      const rad = p.t === 0 ? Math.hypot(p.hx, p.hz) + 1 : (p.t === 2 ? p.r + 1 : Math.hypot(p.x2 - p.x1, p.z2 - p.z1) * 0.5 + Math.max(p.r1, p.r2) + 1);
+      const cx = p.t === 0 || p.t === 2 ? p.c : (p.x1 + p.x2) * 0.5;
+      const cz = p.t === 0 || p.t === 2 ? p.cz : (p.z1 + p.z2) * 0.5;
+      const cy = p.t === 0 || p.t === 2 ? p.cy : (p.y1 + p.y2) * 0.5;
+      const hy = p.t === 0 ? p.hy + 0.6 : (p.t === 2 ? p.r + 0.6 : Math.abs(p.y2 - p.y1) * 0.5 + 0.6);
+      const i0 = Math.max(0, Math.floor((cx - rad - min.x) / (max.x - min.x) * ax));
+      const i1 = Math.min(ax - 1, Math.ceil((cx + rad - min.x) / (max.x - min.x) * ax));
+      const k0 = Math.max(0, Math.floor((cz - rad - min.z) / (max.z - min.z) * az));
+      const k1 = Math.min(az - 1, Math.ceil((cz + rad - min.z) / (max.z - min.z) * az));
+      const j0 = Math.max(0, Math.floor((cy - hy - min.y) / (max.y - min.y) * ay));
+      const j1 = Math.min(ay - 1, Math.ceil((cy + hy - min.y) / (max.y - min.y) * ay));
+      for (let k = k0; k <= k1; k++) {
+        for (let i = i0; i <= i1; i++) {
+          for (let j = j0; j <= j1; j++) {
+            const o = ((k * ax + i) * ay + j) * 4;
+            acol[o] = col.r * 255; acol[o + 1] = col.g * 255; acol[o + 2] = col.b * 255; acol[o + 3] = 255;
+          }
+        }
+      }
+    }
+    const atex = new THREE.Data3DTexture(acol, ax, ay, az);
+    atex.format = THREE.RGBAFormat;
+    atex.type = THREE.UnsignedByteType;
+    atex.minFilter = THREE.LinearFilter;
+    atex.magFilter = THREE.LinearFilter;
+    atex.wrapS = atex.wrapT = atex.wrapR = THREE.ClampToEdgeWrapping;
+    atex.unpackAlignment = 1;
+    atex.needsUpdate = true;
+
+    this.distTex = tex;
+    this.albedoTex = atex;
+    this.baked = true;
+    if (onProgress) onProgress(1.0);
+  }
+}
+
+/* =====================================================================
+   水体：反射/折射都由 SDF 光线追踪完成
+   ===================================================================== */
+export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
+  const U = {
+    uSDF: { value: sdf.distTex },
+    uAlb: { value: sdf.albedoTex },
+    uMin: { value: sdf.min.clone() },
+    uSize: { value: new THREE.Vector3().subVectors(sdf.max, sdf.min) },
+    uRange: { value: 14.0 },
+    uHeight: { value: heightTex },
+    uWorld: { value: WORLD_SIZE },
+    uWaterY: { value: opts.waterY ?? WATER_LEVEL },
+    uTime: { value: 0 },
+    uWind: { value: 1 },
+    uRipple: { value: opts.ripple ?? 1.0 },
+    uMaxSteps: { value: opts.steps ?? 48 },
+    uFogColor: { value: new THREE.Color(0.6, 0.65, 0.7) },
+    uFogDensity: { value: 0.008 },
+    uSunIntensity: { value: 3.0 },
+    uOpacity: { value: opts.opacity ?? 1.0 },
+    uPuddle: { value: opts.puddle ? 1.0 : 0.0 },
+    // 共享天空 uniform
+    uSunDir: sky.uniforms.uSunDir,
+    uSunColor: sky.uniforms.uSunColor,
+    uZenith: sky.uniforms.uZenith,
+    uHorizon: sky.uniforms.uHorizon,
+    uGround: sky.uniforms.uGround,
+    uCloud: sky.uniforms.uCloud,
+    uHaze: sky.uniforms.uHaze,
+  };
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: U,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+      varying vec3 vWPos;
+      void main(){
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: SKY_GLSL + NOISE_GLSL + /* glsl */`
+      precision highp sampler3D;
+      uniform sampler3D uSDF, uAlb;
+      uniform vec3 uMin, uSize;
+      uniform int uMaxSteps;
+      uniform float uRange, uWorld, uWaterY, uTime, uWind, uRipple, uOpacity, uPuddle, uFogDensity, uSunIntensity;
+      uniform sampler2D uHeight;
+      uniform vec3 uFogColor;
+      varying vec3 vWPos;
+
+      vec3 sdfUV(vec3 p){ return (p - uMin) / uSize; }
+      float sdfRaw(vec3 p){
+        vec3 uv = sdfUV(p);
+        if (any(lessThan(uv, vec3(0.001))) || any(greaterThan(uv, vec3(0.999)))) return 1.0;
+        return textureLod(uSDF, uv, 0.0).r;
+      }
+      float sdfDist(vec3 p){ return (sdfRaw(p) * 2.0 - 1.0) * uRange; }
+
+      vec3 sdfNormal(vec3 p){
+        float e = 0.55;
+        float dx = sdfDist(p + vec3(e,0,0)) - sdfDist(p - vec3(e,0,0));
+        float dy = sdfDist(p + vec3(0,e,0)) - sdfDist(p - vec3(0,e,0));
+        float dz = sdfDist(p + vec3(0,0,e)) - sdfDist(p - vec3(0,0,e));
+        return normalize(vec3(dx, dy, dz) + vec3(0.0001));
+      }
+      float traceRay(vec3 ro, vec3 rd, float tmax, out vec3 hitP){
+        float t = 0.12;
+        hitP = ro;
+        for (int i = 0; i < 96; i++) {
+          if (i >= int(uMaxSteps)) break;
+          vec3 p = ro + rd * t;
+          float d = sdfDist(p);
+          if (d < 0.03 + t * 0.006) { hitP = p; return t; }
+          t += max(d * 0.85, 0.12);
+          if (t > tmax) break;
+        }
+        return -1.0;
+      }
+      float sdfShadow(vec3 p){
+        float res = 1.0;
+        float t = 0.35;
+        for (int i = 0; i < 14; i++) {
+          float h = sdfDist(p + uSunDir * t);
+          res = min(res, clamp(h / (0.45 * t), 0.0, 1.0));
+          t += 0.9;
+          if (res < 0.02) break;
+        }
+        return clamp(res, 0.0, 1.0);
+      }
+      float sdfAO(vec3 p, vec3 n){
+        float occ = 0.0;
+        float sca = 1.0;
+        for (int i = 1; i <= 4; i++) {
+          float h = 0.35 + 0.85 * float(i);
+          occ += (h - sdfDist(p + n * h)) * sca;
+          sca *= 0.7;
+        }
+        return clamp(1.0 - 0.22 * occ, 0.0, 1.0);
+      }
+      vec3 shadeHit(vec3 p, vec3 n, vec3 v){
+        vec3 uv = sdfUV(p);
+        vec3 alb = textureLod(uAlb, uv, 0.0).rgb;
+        float ndl = max(dot(n, uSunDir), 0.0);
+        float sh = ndl > 0.0 ? sdfShadow(p + n * 0.35) : 0.0;
+        float ao = sdfAO(p, n);
+        vec3 skyc = skySample(n) * 0.55;
+        vec3 col = alb * (skyc + uSunColor * ndl * 1.9 * sh) * ao;
+        // 视方向上的极轻衰减，避免死黑
+        col += alb * 0.02;
+        return col;
+      }
+
+      // 水面法线：多频正弦 + 噪声
+      float waveH(vec2 xz, float t){
+        float w = 0.0;
+        w += sin(xz.x * 1.35 + t * 1.1) * 0.020;
+        w += sin(xz.y * 1.05 - t * 0.9 + 1.7) * 0.017;
+        w += sin((xz.x + xz.y) * 2.1 + t * 1.6) * 0.010;
+        w += sin((xz.x - xz.y * 0.7) * 3.7 - t * 2.1) * 0.005;
+        w += (tn_noise(xz * 2.6 + vec2(t * 0.25, t * 0.18)) - 0.5) * 0.030;
+        w += (tn_noise(xz * 6.5 - vec2(t * 0.35, t * 0.22)) - 0.5) * 0.014;
+        return w;
+      }
+
+      void main(){
+        float depth = uWaterY - texture(uHeight, (vWPos.xz / uWorld) + 0.5).r;
+        if (depth <= 0.002) discard;
+
+        vec3 V = normalize(cameraPosition - vWPos);
+        // 细微波纹
+        float e = 0.35;
+        float t = uTime * uWind;
+        float h0 = waveH(vWPos.xz, t);
+        float hx = waveH(vWPos.xz + vec2(e, 0.0), t);
+        float hz = waveH(vWPos.xz + vec2(0.0, e), t);
+        float amp = (0.55 + 0.45 * uWind) * uRipple;
+        vec3 N = normalize(vec3(-(hx - h0) / e * amp * 2.2, 1.0, -(hz - h0) / e * amp * 2.2));
+        // 远处波纹衰减，避免闪烁
+        float dist = length(cameraPosition - vWPos);
+        N = normalize(mix(N, vec3(0.0,1.0,0.0), clamp(dist / 90.0, 0.0, 0.75)));
+
+        float ndv = max(dot(N, V), 0.0);
+        float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+
+        vec3 refl = reflect(-V, N);
+        if (refl.y < 0.02) refl.y = 0.02;
+        vec3 hitP;
+        float th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 78.0, hitP);
+        vec3 reflCol;
+        if (th > 0.0) {
+          vec3 n2 = sdfNormal(hitP);
+          reflCol = shadeHit(hitP, n2, refl);
+          // 远处命中：混入天空色，消除体素代理的低频斑块
+          float far = smoothstep(8.0, 55.0, th);
+          reflCol = mix(reflCol, skySample(refl), far * 0.75);
+          float f = 1.0 - exp(-pow(uFogDensity * th, 2.0));
+          reflCol = mix(reflCol, uFogColor * (0.85 + 0.3 * max(uSunDir.y, 0.0)), clamp(f, 0.0, 1.0));
+        } else {
+          reflCol = skySample(refl);
+        }
+
+        // 折射：按水深估算水底颜色（避免体素代理造成的色带）
+        float dn = clamp(depth, 0.0, 6.0);
+        vec3 bedMud = vec3(0.085, 0.077, 0.062);
+        vec3 bedRock = vec3(0.135, 0.132, 0.125);
+        float bedMix = smoothstep(0.15, 0.95, tn_fbm(vWPos.xz * 0.55));
+        vec3 bedCol = mix(bedMud, bedRock, bedMix) * (0.55 + 0.75 * max(uSunDir.y, 0.0));
+        // 水体吸收
+        vec3 absorb = exp(-vec3(0.55, 0.20, 0.16) * depth * 1.35);
+        vec3 deepC = vec3(0.010, 0.026, 0.026);
+        vec3 waterCol = mix(deepC, bedCol * absorb, clamp(exp(-depth * 0.75), 0.0, 1.0));
+        waterCol = mix(waterCol, deepC, clamp(dn * 0.18, 0.0, 0.72));
+
+        // 太阳镜面高光
+        vec3 sunSpec = uSunColor * pow(max(dot(refl, uSunDir), 0.0), 900.0) * 6.0 * clamp(uSunIntensity, 0.0, 3.0);
+        vec3 col = mix(waterCol, reflCol, clamp(F, 0.03, 0.92)) + sunSpec * F;
+
+        // 岸边泡沫/湿痕
+        float shore = 1.0 - smoothstep(0.0, 0.28, depth);
+        col = mix(col, vec3(0.30, 0.31, 0.30) * (0.5 + 0.5 * tn_fbm(vWPos.xz * 3.0)), shore * 0.28);
+
+        float fogF = 1.0 - exp(-pow(uFogDensity * dist, 2.0));
+        col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
+
+        float alpha = smoothstep(0.002, 0.10, depth) * (0.72 + 0.28 * smoothstep(0.1, 1.2, depth));
+        alpha *= uOpacity;
+        gl_FragColor = vec4(col, alpha);
+      }`,
+  });
+  return mat;
+}

@@ -1,0 +1,996 @@
+import * as THREE from '../vendor/three.module.js';
+import {
+  terrainHeight, terrainNormal, WATER_LEVEL, WORLD_SIZE, surfaceWeights,
+  isOpenGround, POND,
+} from './terrain.js';
+import { triMaterial, plainMaterial } from './materials.js';
+import { Batch, boxMatrix, mergeGeos, mulberry32, pick } from './utils.js';
+import { makePine, makeBirch, makeDeadTree, makeRockGeo, GrassField, Reeds } from './vegetation.js';
+import { createWaterMaterial } from './sdf.js';
+
+/* =====================================================================
+   世界构建：北欧荒村 + 破碎建筑 + 古墓 + 植被 + 水面
+   ===================================================================== */
+
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+
+/** 局部坐标系（绕 Y 轴旋转） */
+class Frame {
+  constructor(x, y, z, rot = 0) {
+    this.x = x; this.y = y; this.z = z; this.rot = rot;
+    this.c = Math.cos(rot); this.s = Math.sin(rot);
+  }
+  wx(lx, lz) { return this.x + lx * this.c + lz * this.s; }
+  wz(lx, lz) { return this.z - lx * this.s + lz * this.c; }
+  wy(ly) { return this.y + ly; }
+}
+
+export class World {
+  constructor(scene, sdf, quality, sky) {
+    this.scene = scene;
+    this.sdf = sdf;
+    this.q = quality;
+    this.sky = sky;
+    this.colliders = [];
+    this.footprints = [];
+    this.batches = new Map();
+    this.rng = mulberry32(424242);
+    this.root = new THREE.Group();
+    this.root.name = 'world';
+    scene.add(this.root);
+    this.mats = {};
+    this.spawn = new THREE.Vector3(-4, 0, 1);
+    this.spawnYaw = 0.86;
+  }
+
+  /* -------- 材质 -------- */
+  initMaterials() {
+    const M = this.mats;
+    M.red = triMaterial('woodRed', 0.52, { roughness: 1.0, normalStrength: 1.0 });
+    M.grey = triMaterial('woodGrey', 0.6, { roughness: 1.0 });
+    M.greyDark = triMaterial('woodGrey', 0.5, { color: 0x9d968c, roughness: 1.0 });
+    M.floor = triMaterial('woodFloor', 0.42, { roughness: 0.95 });
+    M.stone = triMaterial('stone', 0.30, { roughness: 1.0 });
+    M.stoneBig = triMaterial('stone', 0.16, { roughness: 1.0 });
+    M.plaster = triMaterial('plaster', 0.34, { roughness: 0.95 });
+    M.roofRust = triMaterial('roof', 0.42, { roughness: 0.85, metalness: 0.25 });
+    M.roofTile = triMaterial('roof', 0.70, { roughness: 0.9, metalness: 0.15, color: 0x6d7076 });
+    M.bark = triMaterial('barkPine', 0.9, { roughness: 1.0 });
+    M.birch = triMaterial('barkBirch', 0.9, { roughness: 0.9 });
+    M.rock = triMaterial('rock', 0.40, { roughness: 1.0 });
+    M.rockBig = triMaterial('rock', 0.22, { roughness: 1.0 });
+    M.hay = triMaterial('hay', 0.85, { roughness: 1.0, color: 0xd8c48a });
+    M.rust = triMaterial('rust', 0.7, { roughness: 0.9, metalness: 0.4 });
+    M.needles = new THREE.MeshStandardMaterial({ color: 0x2c3a26, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide, flatShading: false });
+    M.leaves = plainMaterial('leaves', { side: THREE.DoubleSide, alphaTest: 0.35, roughness: 0.9, color: 0xd8c090 });
+    M.glass = plainMaterial('glass', { roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, envMapIntensity: 1.4, depthWrite: false });
+    M.dark = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.9 });
+  }
+
+  /* -------- 基础构件 -------- */
+  batch(mat, name) {
+    const key = name || mat.uuid;
+    if (!this.batches.has(key)) this.batches.set(key, new Batch(UNIT_BOX, mat, { castShadow: true, receiveShadow: true, color: true }));
+    return this.batches.get(key);
+  }
+
+  /** 立方体（局部坐标，sx/sy/sz 为完整尺寸） */
+  box(f, mat, lx, ly, lz, sx, sy, sz, opts = {}) {
+    const b = this.batch(mat, opts.batch);
+    const wx = f.wx(lx, lz), wz = f.wz(lx, lz), wy = f.wy(ly);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(opts.rx || 0, f.rot + (opts.ry || 0), opts.rz || 0, 'YXZ'));
+    m.compose(new THREE.Vector3(wx, wy, wz), q, new THREE.Vector3(sx, sy, sz));
+    b.add(m, opts.color);
+    if (opts.collide !== false) {
+      this.colliders.push({
+        cx: wx, cz: wz, yaw: f.rot + (opts.ry || 0),
+        hx: sx / 2, hz: sz / 2,
+        minY: wy - sy / 2, maxY: wy + sy / 2,
+        step: opts.step !== false,
+      });
+    }
+    if (opts.sdf !== false) {
+      this.sdf.addBox(wx, wy, wz, sx / 2, sy / 2, sz / 2, f.rot + (opts.ry || 0), opts.sdfColor ?? 0x8a8378);
+    }
+    return this;
+  }
+
+  /** 只做视觉，不参与碰撞/SDF */
+  vis(f, mat, lx, ly, lz, sx, sy, sz, opts = {}) {
+    return this.box(f, mat, lx, ly, lz, sx, sy, sz, { ...opts, collide: false, sdf: false });
+  }
+
+  /** 碰撞体（不可见） */
+  collider(cx, cy, cz, hx, hy, hz, yaw = 0) {
+    this.colliders.push({ cx, cz, yaw, hx, hz, minY: cy - hy, maxY: cy + hy, step: true });
+  }
+
+  /* -------- 木板墙（横向企口板 / 带破损与开口） -------- */
+  plankWall(f, o) {
+    // o: {axis:'x'|'z', line, from, to, height, thick, mat, base, openings:[{u,v,w,h}], breakage}
+    const { axis, line, from, to, height, thick, mat, base = 0.0 } = o;
+    const openings = (o.openings || []).slice().sort((a, b) => a.u - b.u);
+    const brk = o.breakage ?? 0.1;
+    const rng = this.rng;
+    // 每段 2.0~2.6m，段内板条连续，接缝落在世界坐标上不可见
+    const n = Math.max(1, Math.round((to - from) / 2.3));
+    const step = (to - from) / n;
+    for (let i = 0; i < n; i++) {
+      const u0 = from + i * step, u1 = u0 + step, uc = (u0 + u1) / 2;
+      // 竖直方向的实体段（扣除门窗开口）
+      let segs = [[base, base + height]];
+      for (const op of openings) {
+        const a = op.u - op.w / 2, b = op.u + op.w / 2;
+        if (uc < a || uc > b) continue;
+        const vb = base + op.v - op.h / 2, vt = base + op.v + op.h / 2;
+        const next = [];
+        for (const [s0, s1] of segs) {
+          if (vt <= s0 || vb >= s1) { next.push([s0, s1]); continue; }
+          if (vb > s0) next.push([s0, vb]);
+          if (vt < s1) next.push([vt, s1]);
+        }
+        segs = next;
+      }
+      // 破损：整段缺失 / 顶边参差 / 中部破洞
+      if (rng() < brk * 0.55) continue;
+      segs = segs.map(([s0, s1]) => {
+        let top = s1;
+        if (top > base + height - 0.05 && rng() < brk * 3.2) top = s0 + (top - s0) * (0.45 + rng() * 0.5);
+        return [s0, top];
+      });
+      for (const [s0, s1] of segs) {
+        if (s1 - s0 < 0.14) continue;
+        const shade = 0.88 + rng() * 0.24;
+        const col = new THREE.Color(shade, shade * (0.97 + rng() * 0.04), shade * (0.95 + rng() * 0.06));
+        const cu = uc, h = s1 - s0, cy = (s0 + s1) / 2;
+        if (axis === 'x') {
+          this.box(f, mat, cu, cy, line, step * 1.002, h, thick, { collide: false, sdf: false, color: col });
+          // 掉落的窄条（残破感）
+          if (rng() < brk * 2.0) {
+            this.box(f, mat, cu + (rng() - 0.5) * step * 0.8, s1 + 0.12, line,
+              step * (0.15 + rng() * 0.25), 0.26 + rng() * 0.5, thick, { collide: false, sdf: false, color: col });
+          }
+        } else {
+          this.box(f, mat, line, cy, cu, thick, h, step * 1.002, { collide: false, sdf: false, color: col });
+          if (rng() < brk * 2.0) {
+            this.box(f, mat, line, s1 + 0.12, cu + (rng() - 0.5) * step * 0.8,
+              thick, 0.26 + rng() * 0.5, step * (0.15 + rng() * 0.25), { collide: false, sdf: false, color: col });
+          }
+        }
+      }
+    }
+    // 碰撞 + SDF：整片墙（开口处挖空）
+    let cursor = from;
+    const segs = [];
+    if (!openings.length) segs.push([from, to]);
+    else {
+      for (const op of openings) {
+        const a = op.u - op.w / 2, b = op.u + op.w / 2;
+        if (a > cursor) segs.push([cursor, a]);
+        cursor = Math.max(cursor, b);
+      }
+      if (cursor < to) segs.push([cursor, to]);
+    }
+    for (const [a, b] of segs) {
+      const cu = (a + b) / 2, w = b - a;
+      if (axis === 'x') {
+        this.collider(f.wx(cu, line), f.wy(base + height / 2), f.wz(cu, line), w / 2, height / 2, thick / 2, f.rot);
+        this.sdf.addBox(f.wx(cu, line), f.wy(base + height / 2), f.wz(cu, line), w / 2, height / 2, (thick + 0.1) / 2, f.rot, o.sdfColor ?? 0x7a5a4a);
+      } else {
+        this.collider(f.wx(line, cu), f.wy(base + height / 2), f.wz(line, cu), thick / 2, height / 2, w / 2, f.rot);
+        this.sdf.addBox(f.wx(line, cu), f.wy(base + height / 2), f.wz(line, cu), (thick + 0.1) / 2, height / 2, w / 2, f.rot, o.sdfColor ?? 0x7a5a4a);
+      }
+    }
+    for (const op of openings) {
+      // 开口上方 / 下方的碰撞与 SDF
+      const topH = base + height - (op.v + op.h / 2);
+      if (topH > 0.1) {
+        if (axis === 'x') {
+          this.collider(f.wx(op.u, line), f.wy(op.v + op.h / 2 + topH / 2), f.wz(op.u, line), op.w / 2, topH / 2, thick / 2, f.rot);
+          this.sdf.addBox(f.wx(op.u, line), f.wy(op.v + op.h / 2 + topH / 2), f.wz(op.u, line), op.w / 2, topH / 2, (thick + 0.1) / 2, f.rot, 0x7a5a4a);
+        } else {
+          this.collider(f.wx(line, op.u), f.wy(op.v + op.h / 2 + topH / 2), f.wz(line, op.u), thick / 2, topH / 2, op.w / 2, f.rot);
+          this.sdf.addBox(f.wx(line, op.u), f.wy(op.v + op.h / 2 + topH / 2), f.wz(line, op.u), (thick + 0.1) / 2, topH / 2, op.w / 2, f.rot, 0x7a5a4a);
+        }
+      }
+    }
+  }
+
+  /** 实心墙（抹灰、石墙） */
+  solidWall(f, mat, axis, line, from, to, base, height, thick, opts = {}) {
+    const cu = (from + to) / 2, w = to - from;
+    if (axis === 'x') {
+      this.box(f, mat, cu, base + height / 2, line, w, height, thick, { ...opts });
+    } else {
+      this.box(f, mat, line, base + height / 2, cu, thick, height, w, { ...opts });
+    }
+  }
+
+  /** 窗框 + 玻璃 + 暗室 */
+  windowUnit(f, axis, line, u, base, w, h, opts = {}) {
+    const fr = 0.09;
+    const mat = opts.frameMat || this.mats.plaster;
+    const t = opts.thick || 0.26;
+    // 框
+    if (axis === 'x') {
+      this.box(f, mat, u, base + h, line, w + fr * 2, fr, t + 0.06, { collide: false, sdf: false });
+      this.box(f, mat, u, base, line, w + fr * 2, fr, t + 0.06, { collide: false, sdf: false });
+      this.box(f, mat, u - w / 2 - fr / 2, line, base + h / 2, fr, h, t + 0.06, { collide: false, sdf: false });
+      this.box(f, mat, u + w / 2 + fr / 2, line, base + h / 2, fr, h, t + 0.06, { collide: false, sdf: false });
+      this.box(f, mat, u, line, base + h / 2, w, fr * 0.6, t * 0.6, { collide: false, sdf: false });
+    } else {
+      this.box(f, mat, line, base + h, u, t + 0.06, fr, w + fr * 2, { collide: false, sdf: false });
+      this.box(f, mat, line, base, u, t + 0.06, fr, w + fr * 2, { collide: false, sdf: false });
+      this.box(f, mat, line, base + h / 2, u - w / 2 - fr / 2, t + 0.06, h, fr, { collide: false, sdf: false });
+      this.box(f, mat, line, base + h / 2, u + w / 2 + fr / 2, t + 0.06, h, fr, { collide: false, sdf: false });
+    }
+    // 玻璃（部分破损）
+    if (!opts.broken) {
+      const gm = this.mats.glass;
+      if (axis === 'x') {
+        this.box(f, gm, u, base + h / 2, line, w, h, 0.02, { collide: false, sdf: false });
+      } else {
+        this.box(f, gm, line, base + h / 2, u, 0.02, h, w, { collide: false, sdf: false });
+      }
+    }
+  }
+
+  /* =====================================================================
+     谷仓（法鲁红木仓）
+     ===================================================================== */
+  buildBarn(px, pz, rot) {
+    const gy = terrainHeight(px, pz);
+    const f = new Frame(px, gy, pz, rot);
+    const M = this.mats;
+    const W = 16, D = 9, wallH = 3.95, ridgeH = 7.15;
+    this.footprints.push({ x: px, z: pz, r: 12 });
+
+    // 石基
+    this.box(f, M.stone, 0, -0.15, 0, W + 0.7, 1.05, D + 0.7, { sdfColor: 0x5a5750 });
+    // 地板
+    this.vis(f, M.floor, 0, 0.30, 0, W - 0.2, 0.10, D - 0.2);
+
+    // 四面墙
+    const doorOpening = { u: 0, v: 1.55, w: 3.1, h: 3.0 };
+    this.plankWall(f, { axis: 'x', line: -D / 2, from: -W / 2, to: W / 2, height: wallH, thick: 0.075, mat: M.red, base: 0.30, breakage: 0.09, sdfColor: 0x8a4a3c });
+    this.plankWall(f, { axis: 'x', line: D / 2, from: -W / 2, to: W / 2, height: wallH, thick: 0.075, mat: M.red, base: 0.30, breakage: 0.13, sdfColor: 0x8a4a3c });
+    // 东山墙（带大门）
+    this.plankWall(f, { axis: 'z', line: W / 2, from: -D / 2, to: D / 2, height: wallH, thick: 0.075, mat: M.red, base: 0.30, breakage: 0.06, openings: [doorOpening], sdfColor: 0x8a4a3c });
+    this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: wallH, thick: 0.075, mat: M.red, base: 0.30, breakage: 0.16, sdfColor: 0x8a4a3c });
+
+    // 山墙上部三角（跟随坡度）
+    for (const sx of [-1, 1]) {
+      const n = 26;
+      for (let i = 0; i < n; i++) {
+        const u = -D / 2 + (i + 0.5) * (D / n);
+        const hh = (ridgeH - wallH) * (1 - Math.abs(u) / (D / 2));
+        if (hh < 0.15 || this.rng() < 0.12) continue;
+        const col = 0.9 + this.rng() * 0.15;
+        this.box(f, M.red, sx * W / 2, wallH + hh / 2, u, 0.075, hh, (D / n) * 0.96,
+          { collide: false, sdf: false, color: new THREE.Color(col, col * 0.95, col * 0.92) });
+      }
+      // 山墙碰撞 + SDF（三角形近似为两层盒）
+      this.collider(f.wx(sx * W / 2, 0), f.wy(wallH + 0.9), f.wz(sx * W / 2, 0), 0.06, 0.9, D / 2 * 0.62, f.rot);
+      this.sdf.addBox(f.wx(sx * W / 2, 0), f.wy(wallH + 0.9), f.wz(sx * W / 2, 0), 0.06, 0.9, D / 2 * 0.62, f.rot, 0x8a4a3c);
+    }
+
+    // 角柱 + 上下横梁
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      this.box(f, M.greyDark, sx * W / 2, 0.30 + wallH / 2, sz * D / 2, 0.22, wallH, 0.22, { collide: false, sdf: false });
+    }
+    this.box(f, M.greyDark, 0, 0.42, -D / 2, W, 0.16, 0.12, { collide: false, sdf: false });
+    this.box(f, M.greyDark, 0, 0.42, D / 2, W, 0.16, 0.12, { collide: false, sdf: false });
+
+    // 屋顶：两坡瓦楞铁皮，整片铺装 + 局部塌陷缺口
+    const eaveY = wallH + 0.30, eaveZ = D / 2 + 0.55;
+    const slopeLen = Math.hypot(eaveZ, ridgeH - eaveY);
+    const ang = Math.atan2(ridgeH - eaveY, eaveZ);
+    const panels = 8;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < panels; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / panels);
+        // 破洞：一端整体塌陷
+        const holeT = side > 0 && Math.abs(x - 4.0) < 2.4;
+        if (holeT && this.rng() < 0.9) continue;
+        // 少量缺失的瓦楞条
+        if (this.rng() < 0.015) continue;
+        const sag = this.rng() < 0.1 ? -0.10 - this.rng() * 0.12 : 0;
+        this.box(f, M.roofRust, x, (eaveY + ridgeH) / 2 + sag, side * eaveZ / 2,
+          W / panels * 1.02, 0.05, slopeLen,
+          {
+            rx: side * ang,
+            collide: false, sdf: false,
+          });
+      }
+      // 椽子（结构可见，从下方能看到）
+      for (let i = 0; i <= 8; i++) {
+        const x = -W / 2 + i * (W / 8);
+        this.box(f, M.grey, x, (eaveY + ridgeH) / 2 - 0.10, side * eaveZ / 2,
+          0.075, 0.15, slopeLen * 0.98, { rx: side * ang, collide: false, sdf: false });
+      }
+      // 屋顶碰撞（斜面用平面近似：只挡住行走）
+      this.sdf.addBox(f.wx(0, side * eaveZ * 0.5), f.wy((eaveY + ridgeH) / 2), f.wz(0, side * eaveZ * 0.5),
+        W / 2, 0.16, slopeLen * 0.5, f.rot, 0x4a3a30);
+    }
+    // 脊梁
+    this.box(f, M.greyDark, 0, ridgeH, 0, W + 0.3, 0.22, 0.24, { collide: false, sdf: false });
+
+    // 大门框 + 半开的门扇
+    this.box(f, M.greyDark, W / 2, 0.30 + 1.55, -1.62, 0.30, 3.1, 0.16, { collide: false, sdf: false });
+    this.box(f, M.greyDark, W / 2, 0.30 + 1.55, 1.62, 0.30, 3.1, 0.16, { collide: false, sdf: false });
+    this.box(f, M.greyDark, W / 2, 0.30 + 3.06, 0, 0.30, 0.20, 3.4, { collide: false, sdf: false });
+    this.box(f, M.grey, W / 2 - 1.2, 0.30 + 1.5, 2.0, 0.05, 2.9, 2.6, { ry: 1.05, collide: false, sdf: false });
+
+    // 内部：草料楼板（半侧）
+    this.vis(f, M.floor, -W / 4, 3.35, -D / 4 - 0.2, W / 2 - 0.3, 0.09, D / 2 - 0.4);
+    for (let i = 0; i < 4; i++) {
+      this.box(f, M.greyDark, -W / 2 + 1.6 + i * 3.6, 3.15, -D / 2 + 0.35, 0.16, 0.24, D / 2, { collide: false, sdf: false });
+    }
+    // 草料楼栏杆
+    for (let i = 0; i < 6; i++) {
+      this.box(f, M.grey, -W / 2 + 1.2 + i * 1.25, 3.9, -0.2, 0.08, 1.0, 0.08, { collide: false, sdf: false });
+    }
+    this.box(f, M.grey, -W / 2 + 4.5, 4.4, -0.2, 6.6, 0.08, 0.10, { collide: false, sdf: false });
+
+    // 梯子
+    for (const sx of [-0.35, 0.35]) {
+      this.box(f, M.grey, -W / 2 + 1.1, 1.75, 1.4 + sx, 0.06, 3.3, 0.06, { collide: false, sdf: false });
+    }
+    for (let i = 0; i < 7; i++) {
+      this.box(f, M.grey, -W / 2 + 1.1, 0.5 + i * 0.43, 1.4, 0.07, 0.05, 0.72, { collide: false, sdf: false });
+    }
+
+    // 内部杂物
+    this.hayBale(f, 3.2, 0.30, -3.0, 0.4, 1.0);
+    this.hayBale(f, 4.4, 0.30, -3.4, 1.2, 1.1);
+    this.hayBale(f, 3.6, 1.35, -3.2, 0.8, 0.9);
+    this.crate(f, 5.6, 0.30, 2.6, 0.75, 0.5);
+    this.crate(f, 5.2, 0.90, 2.2, 0.55, 0.6);
+    for (let i = 0; i < 5; i++) {
+      this.box(f, M.grey, -2 + this.rng() * 6, 0.36, -1 + this.rng() * 4,
+        1.6 + this.rng(), 0.05, 0.18, { ry: this.rng() * 3, collide: false, sdf: false });
+    }
+    // 内部梁柱
+    for (const x of [-W / 2 + 2.5, 0, W / 2 - 2.5]) {
+      for (const z of [-D / 2 + 0.6, D / 2 - 0.6]) {
+        this.box(f, M.greyDark, x, 0.30 + wallH / 2, z, 0.20, wallH, 0.20, { collide: false, sdf: false });
+      }
+    }
+    return f;
+  }
+
+  /* =====================================================================
+     农舍（灰白抹灰）
+     ===================================================================== */
+  buildFarmhouse(px, pz, rot) {
+    const gy = terrainHeight(px, pz);
+    const f = new Frame(px, gy, pz, rot);
+    const M = this.mats;
+    const W = 11.5, D = 8.2, wallH = 5.9, ridgeH = 9.0;
+    this.footprints.push({ x: px, z: pz, r: 10 });
+
+    this.box(f, M.stone, 0, -0.2, 0, W + 0.6, 1.0, D + 0.6, { sdfColor: 0x605c54 });
+    this.vis(f, M.floor, 0, 0.28, 0, W - 0.5, 0.12, D - 0.5);
+
+    const door = { u: -1.2, v: 1.30, w: 1.15, h: 2.35 };
+    const winsFront = [
+      { u: -3.9, v: 1.65, w: 1.0, h: 1.35 },
+      { u: 1.4, v: 1.65, w: 1.0, h: 1.35 },
+      { u: 3.9, v: 1.65, w: 1.0, h: 1.35 },
+      { u: -3.9, v: 4.25, w: 1.0, h: 1.2 },
+      { u: -1.2, v: 4.25, w: 1.0, h: 1.2 },
+      { u: 1.4, v: 4.25, w: 1.0, h: 1.2 },
+      { u: 3.9, v: 4.25, w: 1.0, h: 1.2 },
+    ];
+    // 前墙（有门窗开口）
+    this.masonryWall(f, 'x', D / 2, -W / 2, W / 2, 0.30, wallH, 0.30, [door, ...winsFront]);
+    // 后墙（两个假窗）
+    this.masonryWall(f, 'x', -D / 2, -W / 2, W / 2, 0.30, wallH, 0.30,
+      [{ u: -3.2, v: 1.7, w: 1.0, h: 1.2 }, { u: 2.6, v: 4.2, w: 1.0, h: 1.1 }]);
+    // 侧墙
+    this.masonryWall(f, 'z', -W / 2, -D / 2, D / 2, 0.30, wallH, 0.30, [{ u: 0.6, v: 4.2, w: 0.9, h: 1.1 }]);
+    this.masonryWall(f, 'z', W / 2, -D / 2, D / 2, 0.30, wallH, 0.30, []);
+
+    // 窗与门
+    for (const w of winsFront) this.windowUnit(f, 'x', D / 2, w.u, 0.30 + w.v - w.h / 2, w.w, w.h, { broken: this.rng() < 0.35, thick: 0.30 });
+    // 门框 + 破损门板
+    this.box(f, M.greyDark, -1.2, 0.30 + 1.18, D / 2, 1.35, 0.10, 0.34, { collide: false, sdf: false });
+    this.box(f, M.greyDark, -1.2 - 0.66, 0.30 + 1.18, D / 2, 0.10, 2.35, 0.34, { collide: false, sdf: false });
+    this.box(f, M.greyDark, -1.2 + 0.66, 0.30 + 1.18, D / 2, 0.10, 2.35, 0.34, { collide: false, sdf: false });
+    this.box(f, M.grey, -1.2, 0.30 + 1.2, D / 2 + 0.45, 1.12, 2.3, 0.05, { ry: 0.9, rx: 0.06, collide: false, sdf: false });
+
+    // 山墙（三角形）
+    for (const sx of [-1, 1]) {
+      const n = 30;
+      for (let i = 0; i < n; i++) {
+        const u = -D / 2 + (i + 0.5) * (D / n);
+        const hh = (ridgeH - wallH) * (1 - Math.abs(u) / (D / 2));
+        if (hh < 0.1) continue;
+        this.box(f, M.plaster, sx * W / 2, wallH + hh / 2, u, 0.30, hh, (D / n) * 1.0,
+          { collide: false, sdf: false, color: new THREE.Color(0.95, 0.95, 0.93) });
+      }
+      this.collider(f.wx(sx * W / 2, 0), f.wy(wallH + 1.2), f.wz(sx * W / 2, 0), 0.2, 1.2, D / 2 * 0.6, f.rot);
+    }
+
+    // 屋顶
+    const eaveY = wallH + 0.30, eaveZ = D / 2 + 0.75;
+    const ang = Math.atan2(ridgeH - eaveY, eaveZ);
+    const slopeLen = Math.hypot(eaveZ, ridgeH - eaveY);
+    for (const side of [-1, 1]) {
+      const sheets = 11;
+      for (let i = 0; i < sheets; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / sheets);
+        if (this.rng() < 0.07) continue;
+        this.box(f, M.roofTile, x, (eaveY + ridgeH) / 2, side * eaveZ / 2,
+          W / sheets * 1.03, 0.05, slopeLen * 0.97,
+          { rx: side * ang, collide: false, sdf: false });
+      }
+      for (let i = 0; i <= 6; i++) {
+        const x = -W / 2 + i * (W / 6);
+        this.box(f, M.greyDark, x, (eaveY + ridgeH) / 2 - 0.08, side * eaveZ / 2,
+          0.08, 0.14, slopeLen, { rx: side * ang, collide: false, sdf: false });
+      }
+    }
+    this.box(f, M.greyDark, 0, ridgeH, 0, W + 0.25, 0.18, 0.2, { collide: false, sdf: false });
+
+    // 烟囱
+    this.box(f, M.stone, -3.6, 0.30 + 4.6, 0.6, 0.85, 9.2, 0.85, { sdfColor: 0x5f5a52 });
+    this.box(f, M.stone, -3.6, 0.30 + 9.4, 0.6, 1.05, 0.28, 1.05, { collide: false, sdf: false });
+
+    // 门廊
+    const pz2 = D / 2 + 0.9;
+    this.vis(f, M.floor, -1.2, 0.30, pz2, 3.2, 0.14, 1.9);
+    for (const sx of [-2.7, 0.3]) {
+      this.box(f, M.grey, sx, 0.30 + 1.5, pz2 + 0.8, 0.12, 3.0, 0.12, { sdfColor: 0x6a645c });
+    }
+    this.box(f, M.roofTile, -1.2, 3.55, pz2 + 0.2, 3.4, 0.08, 2.1, { rx: 0.12, collide: false, sdf: false });
+
+    // 室内：隔墙、桌子、长凳
+    this.masonryWall(f, 'z', -1.6, -D / 2, 0.8, 0.30, 2.9, 0.16, [{ u: 0.0, v: 1.1, w: 0.9, h: 2.1 }]);
+    this.box(f, M.floor, 2.6, 0.30 + 0.72, -1.0, 1.7, 0.08, 0.95, { sdfColor: 0x6a5a48 });
+    for (const [dx, dz] of [[-0.75, -0.4], [0.75, -0.4], [-0.75, 0.4], [0.75, 0.4]]) {
+      this.box(f, M.grey, 2.6 + dx, 0.30 + 0.36, -1.0 + dz, 0.08, 0.72, 0.08, { collide: false, sdf: false });
+    }
+    this.box(f, M.grey, 2.6, 0.30 + 0.42, 0.9, 1.6, 0.08, 0.35, { collide: false, sdf: false });
+    // 室内地面阴影用暗色地板已足够；加一盏油灯
+    const lamp = new THREE.PointLight(0xffb066, 0.55, 9, 2.0);
+    lamp.position.set(f.wx(1.4, 1.2), f.wy(2.4), f.wz(1.4, 1.2));
+    this.root.add(lamp);
+
+    return f;
+  }
+
+  /** 抹灰墙（可开洞） */
+  masonryWall(f, axis, line, from, to, base, height, thick, openings) {
+    const mat = this.mats.plaster;
+    const segs = [];
+    const ops = openings.slice().sort((a, b) => a.u - b.u);
+    let cursor = from;
+    for (const op of ops) {
+      const a = op.u - op.w / 2, b = op.u + op.w / 2;
+      if (a > cursor) segs.push([cursor, a, base, height]);
+      // 洞下方
+      const lowH = (base + op.v - op.h / 2) - base;
+      if (lowH > 0.05) segs.push([a, b, base, lowH]);
+      // 洞上方
+      const topBase = base + op.v + op.h / 2;
+      const topH = base + height - topBase;
+      if (topH > 0.05) segs.push([a, b, topBase, topH]);
+      cursor = Math.max(cursor, b);
+    }
+    if (cursor < to) segs.push([cursor, to, base, height]);
+    for (const [a, b, bs, hh] of segs) {
+      const cu = (a + b) / 2, w = b - a;
+      if (axis === 'x') {
+        this.box(f, mat, cu, bs + hh / 2, line, w, hh, thick, { sdfColor: 0x9a9488, color: 0xf0ece4 });
+      } else {
+        this.box(f, mat, line, bs + hh / 2, cu, thick, hh, w, { sdfColor: 0x9a9488, color: 0xf0ece4 });
+      }
+    }
+  }
+
+  /* =====================================================================
+     塌棚
+     ===================================================================== */
+  buildShed(px, pz, rot) {
+    const gy = terrainHeight(px, pz);
+    const f = new Frame(px, gy, pz, rot);
+    const M = this.mats;
+    const W = 5.4, D = 3.4, H = 2.5;
+    this.footprints.push({ x: px, z: pz, r: 4.5 });
+    this.box(f, M.stone, 0, -0.1, 0, W + 0.3, 0.5, D + 0.3, { sdfColor: 0x5a5750 });
+    this.plankWall(f, { axis: 'x', line: -D / 2, from: -W / 2, to: W / 2, height: H, thick: 0.07, mat: M.grey, base: 0.25, breakage: 0.22 });
+    this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: H, thick: 0.07, mat: M.grey, base: 0.25, breakage: 0.25 });
+    this.plankWall(f, { axis: 'z', line: W / 2, from: -D / 2, to: D / 2, height: H, thick: 0.07, mat: M.grey, base: 0.25, breakage: 0.3, openings: [{ u: 0, v: 0.9, w: 1.4, h: 1.8 }] });
+    this.plankWall(f, { axis: 'x', line: D / 2, from: -W / 2, to: W / 2, height: H * 0.55, thick: 0.07, mat: M.grey, base: 0.25, breakage: 0.45 });
+    // 塌陷屋顶
+    this.box(f, M.roofRust, 0, H + 0.15, -0.2, W * 0.95, 0.05, D * 0.8, { rx: 0.55, rz: 0.12, collide: false, sdf: false });
+    this.box(f, M.grey, -1.4, 0.9, 0.9, 0.12, 0.12, 3.0, { rx: 0.9, collide: false, sdf: false });
+    this.box(f, M.grey, 1.6, 1.5, 0.6, 0.12, 0.12, 2.6, { rx: -0.7, rz: 0.4, collide: false, sdf: false });
+    return f;
+  }
+
+  /* =====================================================================
+     水井
+     ===================================================================== */
+  buildWell(px, pz) {
+    const gy = terrainHeight(px, pz);
+    const f = new Frame(px, gy, pz, 0);
+    const M = this.mats;
+    this.footprints.push({ x: px, z: pz, r: 2.2 });
+    // 石圈
+    const seg = 14;
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      const r = 0.92;
+      this.box(f, M.stone, Math.cos(a) * r, 0.42, Math.sin(a) * r,
+        0.30, 0.84, 0.44, { ry: -a, sdfColor: 0x5f5b53 });
+    }
+    this.collider(f.wx(0, 0), f.wy(0.42), f.wz(0, 0), 1.05, 0.42, 1.05, 0);
+    this.box(f, M.stone, 0, 0.02, 0, 1.9, 0.06, 1.9, { collide: false, sdf: false, color: 0x3a3835 });
+    // 木架
+    for (const sx of [-0.95, 0.95]) {
+      this.box(f, M.grey, sx, 1.45, 0, 0.11, 2.2, 0.11, { sdfColor: 0x6a645c });
+    }
+    this.box(f, M.grey, 0, 2.6, 0, 2.1, 0.12, 0.13, { collide: false, sdf: false });
+    this.box(f, M.grey, 0, 3.1, 0, 2.5, 0.06, 1.5, { rx: 0.1, collide: false, sdf: false });
+    this.box(f, M.rust, 0.1, 1.55, 0, 0.06, 0.5, 0.06, { collide: false, sdf: false });
+    // 桶
+    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.15, 0.3, 10, 1, false), M.rust);
+    bucket.position.set(f.wx(0.1, 0), f.wy(1.15), f.wz(0.1, 0));
+    bucket.castShadow = true;
+    this.root.add(bucket);
+    return f;
+  }
+
+  /* =====================================================================
+     栅栏 / 电线杆 / 杂物
+     ===================================================================== */
+  fence(x1, z1, x2, z2, opts = {}) {
+    const M = this.mats;
+    const dx = x2 - x1, dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    const n = Math.max(2, Math.round(len / 2.4));
+    const yaw = Math.atan2(-dz, dx);
+    const steps = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const x = x1 + dx * t, z = z1 + dz * t;
+      const y = terrainHeight(x, z);
+      steps.push({ x, y, z });
+      const lean = (this.rng() - 0.5) * (opts.lean ?? 0.14);
+      const missing = this.rng() < 0.10;
+      if (missing) continue;
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, yaw, (this.rng() - 0.5) * 0.1));
+      m.compose(new THREE.Vector3(x, y + 0.62, z), q, new THREE.Vector3(0.09, 1.35, 0.09));
+      this.batch(M.grey, 'fence').add(m);
+      this.collider(x, y + 0.62, z, 0.07, 0.62, 0.07, yaw);
+    }
+    // 横杆
+    for (let i = 0; i < steps.length - 1; i++) {
+      const a = steps[i], b = steps[i + 1];
+      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      const my = (a.y + b.y) / 2;
+      const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+      const segYaw = Math.atan2(-(b.z - a.z), b.x - a.x);
+      const tilt = Math.atan2(b.y - a.y, segLen);
+      for (const [hy, prob] of [[0.55, 0.72], [1.02, 0.55]]) {
+        if (this.rng() > prob) continue;
+        const m = new THREE.Matrix4();
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, segYaw, tilt, 'YXZ'));
+        m.compose(new THREE.Vector3(mx, my + hy, mz), q, new THREE.Vector3(segLen * 1.02, 0.10, 0.035));
+        this.batch(M.grey, 'fence').add(m);
+      }
+    }
+  }
+
+  powerLine(points) {
+    const M = this.mats;
+    const tops = [];
+    for (const [x, z] of points) {
+      const y = terrainHeight(x, z);
+      const h = 7.6;
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((this.rng() - 0.5) * 0.04, 0, (this.rng() - 0.5) * 0.04));
+      m.compose(new THREE.Vector3(x, y + h / 2, z), q, new THREE.Vector3(0.20, h, 0.20));
+      this.batch(M.greyDark, 'pole').add(m);
+      this.collider(x, y + h / 2, z, 0.13, h / 2, 0.13, 0);
+      this.sdf.addCyl(x, z, x, z, y, y + h, 0.16, 0.12, 0x4a4038);
+      // 横担
+      for (const hy of [h - 0.55, h - 1.15]) {
+        const m2 = new THREE.Matrix4();
+        m2.compose(new THREE.Vector3(x, y + hy, z), new THREE.Quaternion(), new THREE.Vector3(1.9, 0.09, 0.09));
+        this.batch(M.greyDark, 'pole').add(m2);
+      }
+      tops.push(new THREE.Vector3(x, y + h - 0.62, z));
+    }
+    // 电线（悬链）
+    for (let i = 0; i < tops.length - 1; i++) {
+      const a = tops[i], b = tops[i + 1];
+      for (const off of [-0.8, 0, 0.8]) {
+        const pts = [];
+        for (let k = 0; k <= 8; k++) {
+          const t = k / 8;
+          const x = a.x + (b.x - a.x) * t + off * 0.1;
+          const z = a.z + (b.z - a.z) * t;
+          const sag = Math.sin(t * Math.PI) * 1.4;
+          pts.push(new THREE.Vector3(x, a.y + (b.y - a.y) * t - sag, z + off));
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const tube = new THREE.TubeGeometry(curve, 14, 0.022, 4, false);
+        const mesh = new THREE.Mesh(tube, M.dark);
+        mesh.castShadow = false;
+        this.root.add(mesh);
+      }
+    }
+  }
+
+  hayBale(f, lx, ly, lz, ry = 0, r = 0.75) {
+    const M = this.mats;
+    const geo = new THREE.CylinderGeometry(r, r, 1.2, 12, 1, false);
+    const mesh = new THREE.Mesh(geo, M.hay);
+    mesh.position.set(f.wx(lx, lz), f.wy(ly + r), f.wz(lx, lz));
+    mesh.rotation.set(Math.PI / 2, 0, ry);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    this.root.add(mesh);
+    this.colliders.push({ cx: mesh.position.x, cz: mesh.position.z, yaw: ry, hx: 0.65, hz: 0.65, minY: mesh.position.y - r, maxY: mesh.position.y + r, step: true });
+    this.sdf.addBox(mesh.position.x, mesh.position.y, mesh.position.z, 0.65, r, 0.65, ry, 0x9a8a5a);
+  }
+
+  crate(f, lx, ly, lz, s = 0.7, ry = 0) {
+    const M = this.mats;
+    this.box(f, M.grey, lx, ly + s / 2, lz, s, s, s, { ry, sdfColor: 0x6a6258 });
+    // 板条
+    for (const d of [-0.5, 0, 0.5]) {
+      this.vis(f, M.greyDark, lx, ly + s / 2, lz, s * 1.01, s * 0.08, s * 1.01, { ry });
+    }
+  }
+
+  barrel(x, z, tipped = false) {
+    const M = this.mats;
+    const y = terrainHeight(x, z);
+    const g = new THREE.CylinderGeometry(0.29, 0.29, 0.86, 12, 1, false);
+    const m = new THREE.Mesh(g, M.rust);
+    if (tipped) {
+      m.rotation.set(Math.PI / 2, 0, Math.random() * 3);
+      m.position.set(x, y + 0.30, z);
+    } else {
+      m.position.set(x, y + 0.43, z);
+    }
+    m.castShadow = true; m.receiveShadow = true;
+    this.root.add(m);
+    this.colliders.push({ cx: x, cz: z, yaw: 0, hx: 0.32, hz: 0.32, minY: y, maxY: y + 0.9, step: true });
+    this.sdf.addBox(x, y + 0.45, z, 0.32, 0.45, 0.32, 0, 0x6a3a28);
+  }
+
+  rockField(count) {
+    const rng = this.rng;
+    const variants = [0, 1, 2, 3].map(() => makeRockGeo(rng, 2));
+    const mats = [this.mats.rock, this.mats.rockBig, this.mats.rock, this.mats.rockBig];
+    const batches = variants.map((g, i) => new Batch(g, mats[i], { castShadow: true, receiveShadow: true, color: true }));
+    for (let i = 0; i < count; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 20 + Math.sqrt(rng()) * 95;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const w = surfaceWeights(x, z);
+      if (w.h < WATER_LEVEL + 0.15) continue;
+      const s = 0.25 + Math.pow(rng(), 2.4) * 2.6;
+      const y = w.h + s * 0.28;
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * 0.5, rng() * 6.28, (rng() - 0.5) * 0.5));
+      m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s * (0.8 + rng() * 0.6), s * (0.6 + rng() * 0.4), s * (0.8 + rng() * 0.6)));
+      const shade = 0.85 + rng() * 0.3;
+      batches[i % 4].add(m, new THREE.Color(shade, shade, shade * 0.96));
+      if (s > 0.9) {
+        this.colliders.push({ cx: x, cz: z, yaw: 0, hx: s * 0.6, hz: s * 0.6, minY: y - s * 0.5, maxY: y + s * 0.55, step: true });
+        this.sdf.addSphere(x, y, z, s * 0.62, 0x6a6a62);
+      }
+    }
+    batches.forEach((b) => { const mesh = b.build('rocks'); if (mesh) this.root.add(mesh); });
+  }
+
+  /* =====================================================================
+     古墓（石室墓）
+     ===================================================================== */
+  buildTomb(px, pz) {
+    const M = this.mats;
+    const gy = terrainHeight(px, pz);
+    const rot = -0.86;              // 入口朝向村庄
+    const f = new Frame(px, gy, pz, rot);
+    this.footprints.push({ x: px, z: pz, r: 9 });
+
+    // 封土（低矮圆丘）
+    const domeGeo = new THREE.SphereGeometry(9.2, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const pos = domeGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const v = new THREE.Vector3().fromBufferAttribute(pos, i);
+      const n = Math.sin(v.x * 0.7) * Math.cos(v.z * 0.8) * 0.35 + Math.sin(v.z * 1.6) * 0.18;
+      v.y = v.y * 0.42 + n * 0.25;
+      v.x *= 1.0 + n * 0.02;
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    domeGeo.computeVertexNormals();
+    const dome = new THREE.Mesh(domeGeo, this.mats.rockBig);
+    dome.position.set(px, gy - 0.9, pz);
+    dome.castShadow = true; dome.receiveShadow = true;
+    dome.material = this.mats.rockBig;
+    this.root.add(dome);
+    this.sdf.addSphere(px, gy + 1.2, pz, 8.0, 0x4a4a40);
+
+    // 墓道（从丘体穿出）
+    const tunnelLen = 9.0, tunW = 1.9, tunH = 2.1;
+    const zStart = 9.4;
+    // 两侧石墙
+    for (const sx of [-1, 1]) {
+      this.box(f, M.stoneBig, sx * (tunW / 2 + 0.55), tunH / 2, zStart - tunnelLen / 2,
+        1.1, tunH + 0.7, tunnelLen, { sdfColor: 0x4c4a44 });
+    }
+    // 顶石
+    for (let i = 0; i < 4; i++) {
+      this.box(f, M.stoneBig, 0, tunH + 0.35, zStart - tunnelLen + 1.1 + i * 2.2,
+        tunW + 2.2, 0.7, 2.1, { sdfColor: 0x4a4842 });
+    }
+    // 墓室
+    this.box(f, M.stoneBig, 0, tunH / 2, -1.6, tunW + 2.6, tunH + 0.8, 1.0, { sdfColor: 0x4c4a44 });
+    for (const sx of [-1, 1]) {
+      this.box(f, M.stoneBig, sx * (tunW / 2 + 0.6), tunH / 2, -0.2, 1.2, tunH + 0.8, 3.2, { sdfColor: 0x4c4a44 });
+    }
+    for (let i = 0; i < 2; i++) {
+      this.box(f, M.stoneBig, 0, tunH + 0.35, -1.0 + i * 2.0, tunW + 3.4, 0.7, 2.2, { sdfColor: 0x4a4842 });
+    }
+    // 地面石板
+    this.vis(f, M.stone, 0, 0.03, zStart - tunnelLen / 2 - 1.2, tunW + 0.3, 0.10, tunnelLen + 3.4);
+    // 入口门框（立石 + 门楣）
+    for (const sx of [-1, 1]) {
+      this.box(f, M.stoneBig, sx * (tunW / 2 + 0.45), 1.35, zStart + 0.3, 0.9, 2.7, 0.8, { sdfColor: 0x565248 });
+    }
+    this.box(f, M.stoneBig, 0, 2.95, zStart + 0.3, tunW + 1.9, 0.55, 0.95, { sdfColor: 0x565248 });
+    // 墓门石板（半开）
+    this.box(f, M.stoneBig, -1.0, 1.0, zStart - 0.4, 0.22, 2.0, 1.5, { ry: 0.55, sdfColor: 0x55514a });
+
+    // 石棺 / 随葬
+    this.box(f, M.stoneBig, 0, 0.55, -1.8, 1.0, 0.75, 2.1, { sdfColor: 0x5a5650 });
+    this.box(f, M.stoneBig, 0, 0.98, -1.8, 1.05, 0.14, 2.15, { collide: false, sdf: false });
+    this.box(f, M.rust, 0.6, 0.42, 0.4, 0.4, 0.3, 0.4, { collide: false, sdf: false });
+    // 符文石（立在丘外）
+    for (let i = 0; i < 5; i++) {
+      const a = -0.5 + i * 0.35;
+      const rr = 10.5;
+      const x = px + Math.cos(a + rot) * rr, z = pz + Math.sin(a + rot) * rr;
+      const y = terrainHeight(x, z);
+      const h = 1.4 + this.rng() * 1.3;
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((this.rng() - 0.5) * 0.12, this.rng() * 3, (this.rng() - 0.5) * 0.12));
+      m.compose(new THREE.Vector3(x, y + h * 0.42, z), q, new THREE.Vector3(0.55 + this.rng() * 0.35, h, 0.42));
+      this.batch(M.stoneBig, 'runes').add(m);
+      this.colliders.push({ cx: x, cz: z, yaw: 0, hx: 0.45, hz: 0.35, minY: y - 0.4, maxY: y + h * 0.85, step: true });
+      this.sdf.addBox(x, y + h * 0.42, z, 0.42, h * 0.45, 0.3, 0, 0x55514a);
+    }
+
+    // 墓内油灯
+    const lamp = new THREE.PointLight(0xffa860, 1.1, 7.5, 2.0);
+    lamp.position.set(f.wx(0, -1.0), f.wy(1.5), f.wz(0, -1.0));
+    this.root.add(lamp);
+    this.tombLamp = lamp;
+    return f;
+  }
+
+  /* =====================================================================
+     树木
+     ===================================================================== */
+  buildTrees(count = 130) {
+    const rng = this.rng;
+    const M = this.mats;
+    const pineVariants = [0, 1, 2, 3].map(() => makePine(rng, 9 + rng() * 6));
+    const birchVariants = [0, 1].map(() => makeBirch(rng, 8 + rng() * 4));
+    const deadTree = makeDeadTree(rng, 6.5 + rng() * 2);
+
+    const pineBatches = pineVariants.map((v) => ({
+      trunk: new Batch(v.trunk, M.bark, { castShadow: true, receiveShadow: true }),
+      needles: new Batch(v.needles, M.needles, { castShadow: true, receiveShadow: true }),
+    }));
+    const birchBatches = birchVariants.map((v) => ({
+      trunk: new Batch(v.trunk, M.birch, { castShadow: true, receiveShadow: true }),
+      leaves: new Batch(v.leaves, M.leaves, { castShadow: true, receiveShadow: true }),
+    }));
+    const deadBatch = new Batch(deadTree, M.bark, { castShadow: true, receiveShadow: true });
+
+    let placed = 0, guard = 0;
+    while (placed < count && guard++ < count * 30) {
+      const a = rng() * Math.PI * 2;
+      const r = 22 + Math.pow(rng(), 0.7) * 100;
+      const x = Math.cos(a) * r + (rng() - 0.5) * 8;
+      const z = Math.sin(a) * r + (rng() - 0.5) * 8;
+      const w = surfaceWeights(x, z);
+      if (w.h < WATER_LEVEL + 0.6) continue;
+      if (w.slope > 0.55) continue;
+      if (w.road > 0.15) continue;
+      if (this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r)) continue;
+      const y = w.h - 0.15;
+      const s = 0.7 + rng() * 0.7;
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rng() * 6.28, (rng() - 0.5) * 0.05));
+      m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * (0.9 + rng() * 0.3), s));
+      const isBirch = r < 55 && rng() < 0.28;
+      if (isBirch) {
+        const b = birchBatches[Math.floor(rng() * birchBatches.length)];
+        b.trunk.add(m); b.leaves.add(m);
+      } else {
+        const b = pineBatches[Math.floor(rng() * pineBatches.length)];
+        b.trunk.add(m); b.needles.add(m);
+      }
+      this.colliders.push({ cx: x, cz: z, yaw: 0, hx: 0.30 * s, hz: 0.30 * s, minY: y, maxY: y + 12 * s, step: false });
+      this.sdf.addCyl(x, z, x + 0.1, z, y, y + 11 * s, 0.28 * s, 0.12 * s, 0x4a4030);
+      if (!isBirch) this.sdf.addCyl(x, z, x, z, y + 2.2 * s, y + 8.5 * s, 2.4 * s, 0.7 * s, 0x27301f);
+      else this.sdf.addCyl(x, z, x, z, y + 5 * s, y + 9 * s, 2.0 * s, 0.8 * s, 0x4a3a20);
+      placed++;
+    }
+    // 枯树
+    for (let i = 0; i < 3; i++) {
+      const x = -24 + rng() * 10, z = 4 + rng() * 10;
+      const y = terrainHeight(x, z);
+      const m = new THREE.Matrix4();
+      m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rng() * 6, 0)), new THREE.Vector3(1, 1, 1));
+      deadBatch.add(m);
+    }
+    pineBatches.forEach((b) => {
+      const t = b.trunk.build('pine-trunk'); if (t) this.root.add(t);
+      const n = b.needles.build('pine-needles'); if (n) { n.receiveShadow = false; this.root.add(n); }
+    });
+    birchBatches.forEach((b) => {
+      const t = b.trunk.build('birch-trunk'); if (t) this.root.add(t);
+      const n = b.leaves.build('birch-leaves'); if (n) { n.receiveShadow = false; this.root.add(n); }
+    });
+    const d = deadBatch.build('dead-trees'); if (d) this.root.add(d);
+  }
+
+  /* =====================================================================
+     水面
+     ===================================================================== */
+  buildWater(sky, quality) {
+    const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mat = createWaterMaterial(this.sdf, sky, this.heightTex, {
+      waterY: WATER_LEVEL, steps: quality.waterSteps, ripple: 1.0,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = WATER_LEVEL;
+    mesh.renderOrder = 5;
+    mesh.name = 'water';
+    this.root.add(mesh);
+    this.water = mesh;
+    this.waterMat = mat;
+    return mesh;
+  }
+
+  /* =====================================================================
+     总装
+     ===================================================================== */
+  build(heightTex, onProgress) {
+    this.heightTex = heightTex;
+    this.initMaterials();
+    const M = this.mats;
+
+    onProgress && onProgress(0.05);
+    // 主要建筑
+    this.buildBarn(-19, -13, 0.21);
+    onProgress && onProgress(0.16);
+    this.buildFarmhouse(17, 8, -0.16);
+    onProgress && onProgress(0.30);
+    this.buildShed(3.5, -27, 0.42);
+    this.buildWell(-3.5, 12);
+    onProgress && onProgress(0.38);
+    this.buildTomb(54, -47);
+    onProgress && onProgress(0.46);
+
+    // 栅栏
+    this.fence(-30, -22, -8, -6, { lean: 0.2 });
+    this.fence(-8, -6, 2, 2);
+    this.fence(6, 16, 20, 26);
+    this.fence(24, 2, 24, 18, { lean: 0.24 });
+    this.fence(-40, 4, -26, 16, { lean: 0.3 });
+
+    // 电线杆
+    this.powerLine([[-58, -50], [-40, -36], [-24, -22], [-8, -6], [8, 8], [26, 22], [44, 36]]);
+
+    // 杂物
+    this.barrel(-12.5, -7.5);
+    this.barrel(-11.6, -6.4, true);
+    this.barrel(12, 3.2, true);
+    this.barrel(21.5, 12.5);
+    this.rockField(160);
+    onProgress && onProgress(0.58);
+
+    // 树
+    this.buildTrees(140);
+    onProgress && onProgress(0.72);
+
+    // 倾倒的小船（池边）
+    {
+      const bx = POND.x - 17, bz = POND.z - 6;
+      const by = terrainHeight(bx, bz);
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.5, 3.4, 10, 1, false, 0, Math.PI), M.grey);
+      hull.position.set(bx, by + 0.42, bz);
+      hull.rotation.set(Math.PI / 2, 0.4, 0.55);
+      hull.castShadow = true; hull.receiveShadow = true;
+      this.root.add(hull);
+      this.colliders.push({ cx: bx, cz: bz, yaw: 0.4, hx: 1.6, hz: 0.7, minY: by - 0.2, maxY: by + 0.9, step: true });
+    }
+    // 路牌
+    {
+      const sx = -34, sz = -28;
+      const sy = terrainHeight(sx, sz);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), M.grey);
+      post.position.set(sx, sy + 1.2, sz);
+      post.castShadow = true;
+      this.root.add(post);
+      for (let i = 0; i < 2; i++) {
+        const board = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 0.05), M.grey);
+        board.position.set(sx + 0.35, sy + 2.1 - i * 0.42, sz);
+        board.rotation.y = -0.5 + i * 0.9;
+        board.castShadow = true;
+        this.root.add(board);
+      }
+      this.colliders.push({ cx: sx, cz: sz, yaw: 0, hx: 0.1, hz: 0.1, minY: sy, maxY: sy + 2.4, step: false });
+    }
+
+    onProgress && onProgress(0.8);
+    // 战斗/水边杂物
+    this.fence(-52, -30, -44, -14, { lean: 0.35 });
+
+    // 提交所有实例化批次
+    for (const [key, b] of this.batches) {
+      const mesh = b.build(key);
+      if (mesh) this.root.add(mesh);
+    }
+    this.batches.clear();
+    onProgress && onProgress(0.86);
+    return this;
+  }
+
+  /** 生成草与芦苇 */
+  buildVegetation(quality, onProgress) {
+    this.grass = new GrassField(this.scene, {
+      count: quality.grassCount,
+      radius: quality.grassRadius,
+      blocked: (x, z) => this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r * 0.85),
+      tint: 0xffffff,
+      width: 0.016,
+    });
+    this.tallGrass = new GrassField(this.scene, {
+      count: Math.floor(quality.grassCount * 0.35),
+      radius: quality.grassRadius * 0.85,
+      blocked: (x, z) => this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r * 0.85),
+      tint: 0xd8c8a0,
+      tall: true,
+      width: 0.05,
+    });
+    this.reeds = new Reeds(this.scene, (x, z) => this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r));
+    const reedMesh = this.reeds.build(new THREE.Vector3(POND.x, 0, POND.z), 34);
+    if (reedMesh) this.root.add(reedMesh);
+    this.reeds2 = new Reeds(this.scene, () => false);
+    const rm2 = this.reeds2.build(new THREE.Vector3(-42, 0, 0), 26);
+    if (rm2) this.root.add(rm2);
+    onProgress && onProgress(1.0);
+  }
+
+  /** 地面高度（含可站立物体） */
+  groundHeight(x, z, feetY) {
+    let h = terrainHeight(x, z);
+    for (const c of this.colliders) {
+      if (!c.step) continue;
+      if (c.maxY <= h) continue;
+      if (c.maxY > feetY + 0.62) continue;
+      // 点在 OBB 内？
+      const dx = x - c.cx, dz = z - c.cz;
+      const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+      const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+      if (Math.abs(lx) < c.hx + 0.05 && Math.abs(lz) < c.hz + 0.05) {
+        if (c.maxY > h) h = c.maxY;
+      }
+    }
+    return h;
+  }
+}

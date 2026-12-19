@@ -1,0 +1,340 @@
+import * as THREE from '../vendor/three.module.js';
+import { terrainHeight, WATER_LEVEL } from './terrain.js';
+
+/* =====================================================================
+   第一人称角色控制：行走 / 奔跑 / 蹲 / 趴 / 跳跃 / 翻越
+   - 胶囊体 + OBB 碰撞
+   - 姿态状态机（站立 ↔ 蹲下 ↔ 趴下）
+   - 头顶空间检测、体力消耗、翻越探测
+   ===================================================================== */
+
+export const STANCE = { STAND: 'stand', CROUCH: 'crouch', PRONE: 'prone' };
+
+const P = {
+  walkSpeed: 3.15,
+  runSpeed: 6.1,
+  crouchSpeed: 1.55,
+  proneSpeed: 0.85,
+  accel: 14,
+  friction: 11,
+  jumpVel: 4.35,
+  gravity: 15.5,
+  stepHeight: 0.55,
+  radius: 0.34,
+  eye: { stand: 1.68, crouch: 1.03, prone: 0.42 },
+  height: { stand: 1.80, crouch: 1.15, prone: 0.55 },
+  staminaMax: 100,
+  jumpCost: 5,
+  staminaRegen: 11,
+};
+
+export class Player {
+  constructor(camera, world, opts = {}) {
+    this.camera = camera;
+    this.world = world;
+    this.pos = new THREE.Vector3(this.world.spawn.x, 0, this.world.spawn.z);
+    this.pos.y = terrainHeight(this.pos.x, this.pos.z) + 0.2;
+    this.vel = new THREE.Vector3();
+    this.vy = 0;
+    this.yaw = this.world.spawnYaw;
+    this.pitch = -0.05;
+    this.stance = STANCE.STAND;
+    this.stanceBlend = 1;          // 0=站立 1=蹲
+    this.eyeH = P.eye.stand;
+    this.curHeight = P.height.stand;
+    this.grounded = true;
+    this.stamina = P.staminaMax;
+    this.regenDelay = 0;
+    this.bobT = 0;
+    this.bobAmt = 0;
+    this.landDip = 0;
+    this.speedSmoothed = 0;
+    this.vault = null;
+    this.lastJumpAt = -99;
+    this.time = 0;
+    this.footstep = 0;
+    this.onFootstep = opts.onFootstep || null;
+    this.lastGroundY = this.pos.y;
+    this.inWater = false;
+  }
+
+  get height() { return this.curHeight; }
+  get isMoving() { return Math.hypot(this.vel.x, this.vel.z) > 0.35; }
+
+  setStance(s) {
+    if (this.stance === s) return;
+    if (!this.grounded && s !== STANCE.PRONE) return;   // 空中不允许切换姿态
+    if (s === STANCE.STAND && !this.hasHeadroom(0.35)) return;
+    if (s === STANCE.CROUCH && this.stance === STANCE.PRONE) {
+      if (!this.hasHeadroom(0.15)) return;
+    }
+    this.stance = s;
+  }
+
+  toggleCrouch() {
+    if (this.stance === STANCE.CROUCH) this.setStance(STANCE.STAND);
+    else if (this.stance === STANCE.PRONE) this.setStance(STANCE.CROUCH);
+    else this.setStance(STANCE.CROUCH);
+  }
+  toggleProne() {
+    if (this.stance === STANCE.PRONE) this.setStance(STANCE.STAND);
+    else this.setStance(STANCE.PRONE);
+  }
+
+  /** 头顶是否有足够空间 */
+  hasHeadroom(margin = 0.0) {
+    const target = this.stance === STANCE.STAND ? P.height.stand : P.height.crouch;
+    const top = this.pos.y + target + margin;
+    for (const c of this.world.colliders) {
+      if (c.maxY < this.pos.y + 0.3) continue;
+      if (c.minY > top) continue;
+      const dx = this.pos.x - c.cx, dz = this.pos.z - c.cz;
+      const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+      const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+      if (Math.abs(lx) < c.hx + P.radius * 0.8 && Math.abs(lz) < c.hz + P.radius * 0.8) return false;
+    }
+    return true;
+  }
+
+  /** 前方可翻越障碍探测 */
+  probeVault() {
+    const dirX = -Math.sin(this.yaw), dirZ = -Math.cos(this.yaw);
+    const feet = this.pos.y;
+    for (const c of this.world.colliders) {
+      const dxP = this.pos.x + dirX * 0.72 - c.cx;
+      const dzP = this.pos.z + dirZ * 0.72 - c.cz;
+      const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+      const lx = dxP * cs - dzP * sn, lz = dxP * sn + dzP * cs;
+      const inside = Math.abs(lx) < c.hx + 0.28 && Math.abs(lz) < c.hz + 0.28;
+      if (!inside) continue;
+      const h = c.maxY - feet;
+      if (h < 0.42 || h > 1.25) continue;
+      if (c.hx > 2.6 || c.hz > 2.6) continue;
+      // 落点
+      const lxw = this.pos.x + dirX * 1.55, lzw = this.pos.z + dirZ * 1.55;
+      const gh = this.world.groundHeight(lxw, lzw, c.maxY + 0.6);
+      if (gh > c.maxY + 0.55) continue;
+      if (gh < feet - 1.6) continue;
+      // 落点上方空间
+      let blocked = false;
+      for (const c2 of this.world.colliders) {
+        if (c2 === c) continue;
+        if (c2.minY > c.maxY + 1.7) continue;
+        if (c2.maxY < c.maxY + 0.2) continue;
+        const dx2 = lxw - c2.cx, dz2 = lzw - c2.cz;
+        const cs2 = Math.cos(c2.yaw), sn2 = Math.sin(c2.yaw);
+        const l2x = dx2 * cs2 - dz2 * sn2, l2z = dx2 * sn2 + dz2 * cs2;
+        if (Math.abs(l2x) < c2.hx + P.radius && Math.abs(l2z) < c2.hz + P.radius) { blocked = true; break; }
+      }
+      if (blocked) continue;
+      return {
+        top: c.maxY, landY: Math.max(gh, c.maxY),
+        startX: this.pos.x, startZ: this.pos.z,
+        endX: lxw, endZ: lzw,
+        startY: feet,
+      };
+    }
+    return null;
+  }
+
+  tryJump() {
+    if (!this.grounded || this.vault) return false;
+    if (this.time - this.lastJumpAt < 0.32) return false;
+    if (this.stamina < P.jumpCost) return false;
+
+    const v = this.probeVault();
+    if (v) {
+      this.vault = { ...v, t: 0, dur: 0.62 };
+      this.stamina -= P.jumpCost * 0.6;
+      this.regenDelay = 0.8;
+      this.lastJumpAt = this.time;
+      return true;
+    }
+    if (this.stance === STANCE.PRONE) this.setStance(STANCE.CROUCH);
+    this.vy = P.jumpVel;
+    this.grounded = false;
+    this.stamina -= P.jumpCost;
+    this.regenDelay = 0.9;
+    this.lastJumpAt = this.time;
+    return true;
+  }
+
+  /** OBB 碰撞解算（XZ） */
+  resolveCollisions() {
+    const feet = this.pos.y;
+    const h = this.curHeight;
+    for (let iter = 0; iter < 3; iter++) {
+      let moved = false;
+      for (const c of this.world.colliders) {
+        if (c.maxY <= feet + 0.14) continue;          // 可以踩上去
+        if (c.minY >= feet + h) continue;             // 在头顶之上
+        const dx = this.pos.x - c.cx, dz = this.pos.z - c.cz;
+        const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+        const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+        const qx = Math.max(-c.hx, Math.min(c.hx, lx));
+        const qz = Math.max(-c.hz, Math.min(c.hz, lz));
+        let ex = lx - qx, ez = lz - qz;
+        let dist = Math.hypot(ex, ez);
+        if (dist > P.radius) continue;
+        let nx, nz, push;
+        if (dist > 1e-4) {
+          nx = ex / dist; nz = ez / dist; push = P.radius - dist;
+        } else {
+          const px = c.hx - Math.abs(lx), pz2 = c.hz - Math.abs(lz);
+          if (px < pz2) { nx = (lx >= 0 ? 1 : -1); nz = 0; push = px + P.radius; }
+          else { nx = 0; nz = (lz >= 0 ? 1 : -1); push = pz2 + P.radius; }
+        }
+        const wx = nx * cs + nz * sn;
+        const wz = -nx * sn + nz * cs;
+        this.pos.x += wx * (push + 0.002);
+        this.pos.z += wz * (push + 0.002);
+        // 抵消速度分量
+        const vn = this.vel.x * wx + this.vel.z * wz;
+        if (vn < 0) { this.vel.x -= vn * wx; this.vel.z -= vn * wz; }
+        moved = true;
+      }
+      if (!moved) break;
+    }
+  }
+
+  update(dt, input, collisionOnly = false) {
+    this.time += dt;
+    dt = Math.min(dt, 0.05);
+
+    // ---- 视角 ----
+    if (input.look) {
+      const sens = 0.0022;
+      this.yaw -= input.look.dx * sens;
+      this.pitch -= input.look.dy * sens;
+      this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));
+      input.look.dx = 0; input.look.dy = 0;
+    }
+
+    // ---- 姿态插值 ----
+    const eyeTarget = P.eye[this.stance];
+    const hTarget = P.height[this.stance];
+    const rate = this.stance === STANCE.PRONE ? 6.0 : 8.5;
+    this.eyeH += (eyeTarget - this.eyeH) * Math.min(1, dt * rate);
+    this.curHeight += (hTarget - this.curHeight) * Math.min(1, dt * rate);
+
+    // ---- 输入方向 ----
+    let ix = input.right || 0;
+    let iz = input.forward || 0;
+    const mag = Math.hypot(ix, iz);
+    if (mag > 1) { ix /= mag; iz /= mag; }
+    const running = !!input.run && this.stance === STANCE.STAND && mag > 0.1;
+    let maxSpeed = this.stance === STANCE.PRONE ? P.proneSpeed
+      : this.stance === STANCE.CROUCH ? P.crouchSpeed
+        : (running ? P.runSpeed : P.walkSpeed);
+    if (this.inWater) maxSpeed *= 0.55;
+    if (this.vault) maxSpeed = 0;
+
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    const wishX = (fx * iz + rx * ix);
+    const wishZ = (fz * iz + rz * ix);
+    const wishMag = Math.hypot(wishX, wishZ);
+
+    if (wishMag > 0.001) {
+      const ax = (wishX / wishMag) * maxSpeed;
+      const az = (wishZ / wishMag) * maxSpeed;
+      this.vel.x += (ax - this.vel.x) * Math.min(1, dt * P.accel);
+      this.vel.z += (az - this.vel.z) * Math.min(1, dt * P.accel);
+    } else {
+      const f = Math.min(1, dt * P.friction);
+      this.vel.x -= this.vel.x * f;
+      this.vel.z -= this.vel.z * f;
+      if (Math.abs(this.vel.x) < 0.01) this.vel.x = 0;
+      if (Math.abs(this.vel.z) < 0.01) this.vel.z = 0;
+    }
+
+    // ---- 跳跃 / 重力 ----
+    if (input.jump) {
+      input.jump = false;
+      this.tryJump();
+    }
+
+    if (this.vault) {
+      const v = this.vault;
+      v.t += dt;
+      const t = Math.min(1, v.t / v.dur);
+      const ease = t * t * (3 - 2 * t);
+      // 先抬升越过障碍，再落到对侧
+      const arc = Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.5);
+      this.pos.x = v.startX + (v.endX - v.startX) * ease;
+      this.pos.z = v.startZ + (v.endZ - v.startZ) * ease;
+      const targetY = v.top + 0.02 - (v.top + 0.02 - v.landY) * Math.max(0, (t - 0.55) / 0.45);
+      this.pos.y = Math.max(v.startY, targetY) + Math.sin(t * Math.PI) * 0.12;
+      this.vy = 0;
+      if (t >= 1) {
+        this.pos.y = v.landY;
+        this.vault = null;
+        this.grounded = true;
+        this.landDip = -0.09;
+      }
+      this.vel.set(0, 0, 0);
+    } else {
+      // 水平移动 + 碰撞
+      this.pos.x += this.vel.x * dt;
+      this.pos.z += this.vel.z * dt;
+      this.resolveCollisions();
+
+      this.vy -= P.gravity * dt;
+      this.pos.y += this.vy * dt;
+
+      const gh = this.world.groundHeight(this.pos.x, this.pos.z, this.pos.y);
+      if (this.pos.y <= gh + 0.02) {
+        if (!this.grounded && this.vy < -3.5) {
+          this.landDip = Math.max(-0.16, this.vy * 0.012);
+        }
+        this.pos.y = gh;
+        this.vy = 0;
+        this.grounded = true;
+      } else if (this.pos.y > gh + 0.08) {
+        this.grounded = false;
+      }
+      // 防止掉出世界
+      this.pos.x = Math.max(-126, Math.min(126, this.pos.x));
+      this.pos.z = Math.max(-126, Math.min(126, this.pos.z));
+    }
+
+    // ---- 水 ----
+    const wh = terrainHeight(this.pos.x, this.pos.z);
+    this.inWater = wh < WATER_LEVEL - 0.05 && this.pos.y < WATER_LEVEL + 0.15;
+
+    // ---- 体力 ----
+    this.regenDelay -= dt;
+    if (this.regenDelay <= 0 && this.stamina < P.staminaMax) {
+      this.stamina = Math.min(P.staminaMax, this.stamina + P.staminaRegen * dt);
+    }
+
+    // ---- 镜头运动 ----
+    const speed = Math.hypot(this.vel.x, this.vel.z);
+    this.speedSmoothed += (speed - this.speedSmoothed) * Math.min(1, dt * 8);
+    const moving = speed > 0.4 && this.grounded;
+    const bobSpeed = this.stance === STANCE.PRONE ? 5.5 : (running ? 12.5 : 9.2);
+    if (moving) this.bobT += dt * bobSpeed * (0.7 + speed / P.runSpeed * 0.6);
+    this.bobAmt += ((moving ? Math.min(1, speed / P.walkSpeed) : 0) - this.bobAmt) * Math.min(1, dt * 6);
+    const bobGain = this.stance === STANCE.PRONE ? 0.008 : (running ? 0.055 : 0.032);
+    const bobY = Math.sin(this.bobT * 2.0) * bobGain * this.bobAmt;
+    const bobX = Math.cos(this.bobT) * bobGain * 0.7 * this.bobAmt;
+    this.landDip *= Math.max(0, 1 - dt * 7);
+    const roll = bobX * 0.35 + (this.stance === STANCE.PRONE ? 0 : 0);
+
+    // 脚步声
+    if (moving) {
+      this.footstep += dt * speed * 0.72;
+      if (this.footstep > 1) {
+        this.footstep = 0;
+        if (this.onFootstep) this.onFootstep(this.stance, running);
+      }
+    }
+
+    // ---- 应用相机 ----
+    const camY = this.pos.y + this.eyeH + bobY + this.landDip;
+    this.camera.position.set(this.pos.x + bobX * 0.30, camY, this.pos.z);
+    this.camera.rotation.set(this.pitch, this.yaw, roll, 'YXZ');
+  }
+}
+
+export const PLAYER_CONST = P;

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>NORDIC RUINS · 北欧废墟 — 光线追踪摸金地图</title>
+<meta name="description" content="北欧乡村废墟 · 实时体素光线追踪反射 · 第一人称摸金地图" />
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+<canvas id="gl"></canvas>
+<pre id="diag" style="position:fixed;left:-9999px;top:0"></pre>
+<script>
+  // 运行诊断（供自动化测试读取）
+  window.__diag = [];
+  (function(){
+    const put = (m) => {
+      window.__diag.push(String(m));
+      const d = document.getElementById('diag');
+      if (d) d.textContent = window.__diag.slice(-40).join('\n');
+    };
+    window.__diagPut = put;
+    window.addEventListener('error', (e) => put('ERR ' + (e.message || e.error) + ' @' + (e.filename||'').split('/').pop() + ':' + e.lineno));
+    window.addEventListener('unhandledrejection', (e) => put('REJ ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+    const ce = console.error.bind(console);
+    console.error = (...a) => { put('CONSOLE ' + a.map(x => (x && x.message) || x).join(' ')); ce(...a); };
+    const cw = console.warn.bind(console);
+    console.warn = (...a) => { put('WARN ' + a.map(x => (x && x.message) || x).join(' ')); cw(...a); };
+  })();
+</script>
+
+<!-- ========== 加载 ========== -->
+<div id="loading">
+  <div class="load-inner">
+    <div class="logo-mark">NR</div>
+    <h1>NORDIC RUINS</h1>
+    <div class="sub">北欧废墟 · 摸金地图</div>
+    <div class="bar-wrap"><div id="bar"></div></div>
+    <div id="load-text">正在初始化…</div>
+    <div class="load-foot">
+      实时体素光线追踪反射 · 程序化 PBR 材质 · 全动态天气
+    </div>
+  </div>
+</div>
+
+<!-- ========== 进入 ========== -->
+<div id="start">
+  <div class="start-inner">
+    <h2>点击进入</h2>
+    <p class="hint">鼠标环视 · WASD 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃/翻越</p>
+    <p class="hint dim">Esc 释放鼠标 · Tab 设置 · Q 切换天气 · 重开 R</p>
+  </div>
+</div>
+
+<!-- ========== HUD ========== -->
+<div id="hud">
+  <div class="crosshair"><span></span></div>
+
+  <div class="hud-top-left">
+    <div class="brand">NORDIC RUINS</div>
+    <div class="tags">
+      <span id="weather-tag">阴天</span>
+      <span id="quality-tag">中</span>
+      <span class="dim">RT 反射 ON</span>
+    </div>
+  </div>
+
+  <div id="stats">
+    <div class="row"><b id="fps">0</b><i>FPS</i></div>
+    <div class="row small"><span id="speed">0</span><i>km/h</i></div>
+    <div class="row small"><span id="pos">0, 0</span><i>坐标</i></div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="stance-wrap">
+      <div class="stamina"><div id="stamina-fill"></div></div>
+      <div class="stance-line">
+        <span class="lbl">姿态</span><span id="stance">站立</span>
+        <span class="lbl">体力</span><span id="stamina-num">100</span>
+      </div>
+    </div>
+    <div class="keys-hint">WASD 移动 · Shift 奔跑 · C 蹲 · Z 趴 · Space 跳跃/翻越 · Tab 设置</div>
+  </div>
+</div>
+
+<!-- ========== 设置 ========== -->
+<button id="btn-settings" title="设置 (Tab)">⚙</button>
+<div id="settings">
+  <div class="s-head">
+    <span>画面设置</span>
+    <button id="btn-close-settings">×</button>
+  </div>
+  <div class="s-group">
+    <label>天气</label>
+    <div class="btns">
+      <button data-weather="clear">晴间多云</button>
+      <button data-weather="overcast">阴天</button>
+      <button data-weather="fog">浓雾</button>
+      <button data-weather="rain">小雨</button>
+    </div>
+  </div>
+  <div class="s-group">
+    <label>画质档位</label>
+    <div class="btns">
+      <button data-tier="low">低</button>
+      <button data-tier="medium">中</button>
+      <button data-tier="high">高</button>
+      <button data-tier="ultra">极致</button>
+    </div>
+    <p class="s-note">切换档位会重建植被与光追体素，页面将重新加载。</p>
+  </div>
+  <div class="s-group">
+    <label>操作</label>
+    <p class="s-note">WASD / 方向键 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃与翻越<br />Q 循环天气 · E 循环画质 · R 回到出生点 · F1 统计</p>
+  </div>
+</div>
+
+<!-- ========== 移动端 ========== -->
+<div id="mobile">
+  <div id="joy"><div id="joy-knob"></div></div>
+  <div class="m-buttons">
+    <button id="btn-run">跑</button>
+    <button id="btn-crouch">蹲</button>
+    <button id="btn-prone">趴</button>
+    <button id="btn-jump">跳</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,337 @@
+import * as THREE from '../vendor/three.module.js';
+import { pfbm, texMud, texGrassGround, texRock, texSnow } from './textures.js';
+import { NOISE_GLSL } from './glsl.js';
+
+/* =====================================================================
+   地形：解析高度场 + 多层材质混合 + 遮罩烘焙
+   ===================================================================== */
+
+export const WORLD_SIZE = 260;
+export const WATER_LEVEL = -0.30;
+const HALF = WORLD_SIZE / 2;
+
+const ROAD_PTS = [
+  [-118, -96], [-96, -72], [-70, -52], [-46, -34], [-26, -16], [-12, -1],
+  [2, 12], [18, 27], [40, 44], [66, 62], [92, 80],
+];
+
+const sstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+/** 到折线的距离 */
+export function distToPolyline(x, z, pts) {
+  let best = 1e9;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+    const vx = bx - ax, vz = bz - az, wx = x - ax, wz = z - az;
+    const L = vx * vx + vz * vz;
+    let t = L > 0 ? (wx * vx + wz * vz) / L : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const dx = x - (ax + vx * t), dz = z - (az + vz * t);
+    const d2 = dx * dx + dz * dz;
+    if (d2 < best) best = d2;
+  }
+  return Math.sqrt(best);
+}
+
+/** 溪流中心线 */
+export function creekX(z) {
+  return -42 + 7.5 * Math.sin(z * 0.034 + 0.9) + 2.6 * Math.sin(z * 0.115 + 2.1);
+}
+
+/** 水池中心 */
+export const POND = { x: 43, z: 31, r: 15.5 };
+
+/** 古墓土丘中心 */
+export const BARROW = { x: 57, z: -53, r: 10.5 };
+
+/** 地面高度（米） */
+export function terrainHeight(x, z) {
+  // 大尺度丘陵
+  let h = 7.9 * pfbm(x * 0.0125 + 13.7, z * 0.0125 - 4.2, 4, 4096, 0.5);
+  h += 2.35 * pfbm(x * 0.041 - 7.1, z * 0.041 + 2.9, 3, 4096, 0.5);
+  h += 0.5 * pfbm(x * 0.155 + 3.3, z * 0.155 - 8.8, 2, 4096, 0.5);
+
+  // 外围山体（自然封闭地图，不出现方形边界）
+  const ring = Math.max(Math.abs(x), Math.abs(z)) * 1.0 + Math.hypot(x, z) * 0.25;
+  h += 16.0 * sstep(74, 132, ring);
+  h += 3.0 * sstep(60, 100, ring) * pfbm(x * 0.03, z * 0.03, 3, 4096, 0.5);
+
+  // 村庄台地
+  const dV = Math.hypot(x, z + 2);
+  const plateau = 1 - sstep(23, 45, dV);
+  const flat = 1.25 + 0.30 * pfbm(x * 0.07 + 5, z * 0.07 - 3, 2, 4096, 0.5)
+    - 0.05 * dV * 0.02;
+  h = h * (1 - plateau * 0.94) + flat * (plateau * 0.94);
+
+  // 溪流河道
+  const cx = creekX(z);
+  const halfW = 6.2 + 1.8 * Math.sin(z * 0.06 + 1.7);
+  const dc = Math.abs(x - cx);
+  const kc = sstep(0.0, 1.0, 1 - dc / halfW);
+  if (kc > 0.001) {
+    const bed = -1.75 + 0.30 * pfbm(x * 0.18, z * 0.18, 2, 4096, 0.5);
+    h = h * (1 - kc * kc) + Math.min(h, bed) * (kc * kc);
+    // 河岸轻微堆高（自然堤）
+    h += 0.22 * Math.exp(-Math.pow((dc - halfW * 1.35) / 3.2, 2)) * (1 - kc);
+  }
+
+  // 水池
+  const aP = Math.atan2(z - POND.z, x - POND.x);
+  const pR = POND.r + 2.2 * Math.sin(aP * 2.7 + 1.1) + 1.4 * Math.sin(aP * 5.3);
+  const dp = Math.hypot(x - POND.x, z - POND.z) / pR;
+  const kp = 1 - sstep(0.30, 1.02, dp);
+  if (kp > 0.001) {
+    const bed = -2.15 + 0.35 * pfbm(x * 0.16 + 9, z * 0.16 + 4, 2, 4096, 0.5);
+    h = h * (1 - kp * kp) + Math.min(h, bed) * (kp * kp);
+    // 岸边浅滩
+    h = h * (1 - (1 - sstep(0.85, 1.02, dp)) * 0.0);
+  }
+
+  // 古墓土丘
+  const dB = Math.hypot(x - BARROW.x, z - BARROW.z);
+  h += 4.6 * Math.exp(-Math.pow(dB / 9.5, 2.2)) * (1 - sstep(0.55, 0.95, dB / BARROW.r));
+
+  // 土路：轻微下陷 + 平整
+  const dRoad = distToPolyline(x, z, ROAD_PTS);
+  if (dRoad < 8) {
+    const rw = 1 - sstep(2.1, 6.2, dRoad);
+    h -= 0.13 * rw;
+    h += 0.05 * rw * pfbm(x * 0.9, z * 0.9, 2, 4096, 0.5);
+  }
+
+  return h;
+}
+
+/** 解析法线（有限差分） */
+export function terrainNormal(x, z, out = new THREE.Vector3()) {
+  const e = 0.42;
+  const hL = terrainHeight(x - e, z), hR = terrainHeight(x + e, z);
+  const hD = terrainHeight(x, z - e), hU = terrainHeight(x, z + e);
+  out.set(hL - hR, 2 * e, hD - hU).normalize();
+  return out;
+}
+
+/** 材质权重（JS 侧，用于遮罩烘焙与植被散布） */
+export function surfaceWeights(x, z) {
+  const h = terrainHeight(x, z);
+  const n = terrainNormal(x, z, _tmpN);
+  const slope = 1 - n.y;
+  const dRoad = distToPolyline(x, z, ROAD_PTS);
+
+  // 泥：低洼、平缓、噪声斑块
+  const lowWet = 1 - sstep(0.10, 1.55, h - WATER_LEVEL);
+  let mud = (0.05 + 0.95 * sstep(0.52, 0.74, pfbm(x * 0.048 + 3, z * 0.048 - 2, 4, 4096) * 0.5 + 0.5))
+    * (1 - sstep(0.16, 0.55, slope));
+  mud = Math.max(mud * 0.85, lowWet * 0.9);
+  const roadW = 1 - sstep(1.5, 3.4, dRoad);
+  mud = Math.max(mud, roadW);
+
+  // 岩石：陡坡
+  let rock = sstep(0.20, 0.52, slope) * (0.65 + 0.35 * pfbm(x * 0.12, z * 0.12, 2, 4096) * 0.5 + 0.175);
+
+  // 积雪：高处、缓坡、北向
+  let snow = sstep(9.5, 16.0, h) * (1 - sstep(0.22, 0.55, slope))
+    * sstep(0.25, 0.75, pfbm(x * 0.028 + 11, z * 0.028 - 6, 3, 4096) * 0.5 + 0.5);
+  snow = clamp(snow * 1.15, 0, 1);
+  // 水边无雪
+  snow *= sstep(0.4, 1.6, h - WATER_LEVEL);
+
+  mud = clamp(mud, 0, 1); rock = clamp(rock, 0, 1); snow = clamp(snow, 0, 1);
+  const sum = mud + rock + snow;
+  if (sum > 0.92) { const k = 0.92 / sum; mud *= k; rock *= k; snow *= k; }
+  const grass = clamp(1 - mud - rock - snow, 0, 1);
+  return { h, slope, mud, rock, snow, grass, road: roadW, wet: clamp(lowWet * 0.8 + roadW * 0.35, 0, 1) };
+}
+const _tmpN = new THREE.Vector3();
+
+/** 是否可放置植被/道具 */
+export function isOpenGround(x, z, minH = 0.35) {
+  const w = surfaceWeights(x, z);
+  if (w.h < WATER_LEVEL + minH) return false;
+  if (w.road > 0.25) return false;
+  if (w.slope > 0.42) return false;
+  return true;
+}
+
+/* =====================================================================
+   地形网格 + 材质
+   ===================================================================== */
+export function createTerrain() {
+  const N = 300;
+  const verts = (N + 1) * (N + 1);
+  const pos = new Float32Array(verts * 3);
+  const nrm = new Float32Array(verts * 3);
+  const uv = new Float32Array(verts * 2);
+  const step = WORLD_SIZE / N;
+  const n = new THREE.Vector3();
+
+  for (let j = 0; j <= N; j++) {
+    for (let i = 0; i <= N; i++) {
+      const idx = j * (N + 1) + i;
+      const x = -HALF + i * step;
+      const z = -HALF + j * step;
+      const y = terrainHeight(x, z);
+      pos[idx * 3] = x; pos[idx * 3 + 1] = y; pos[idx * 3 + 2] = z;
+      terrainNormal(x, z, n);
+      nrm[idx * 3] = n.x; nrm[idx * 3 + 1] = n.y; nrm[idx * 3 + 2] = n.z;
+      uv[idx * 2] = x / 8; uv[idx * 2 + 1] = z / 8;
+    }
+  }
+  const idxArr = new Uint32Array(N * N * 6);
+  let p = 0;
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const a = j * (N + 1) + i, b = a + 1, c = a + (N + 1), d = c + 1;
+      idxArr[p++] = a; idxArr[p++] = c; idxArr[p++] = b;
+      idxArr[p++] = b; idxArr[p++] = c; idxArr[p++] = d;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(idxArr, 1));
+  geo.computeBoundingSphere();
+
+  // ---- 遮罩贴图（R=mud G=rock B=snow A=road）----
+  const MS = 384;
+  const maskData = new Uint8Array(MS * MS * 4);
+  for (let j = 0; j < MS; j++) {
+    for (let i = 0; i < MS; i++) {
+      const x = -HALF + (i + 0.5) / MS * WORLD_SIZE;
+      const z = -HALF + (j + 0.5) / MS * WORLD_SIZE;
+      const w = surfaceWeights(x, z);
+      const k = (j * MS + i) * 4;
+      maskData[k] = w.mud * 255;
+      maskData[k + 1] = w.rock * 255;
+      maskData[k + 2] = w.snow * 255;
+      maskData[k + 3] = w.road * 255;
+    }
+  }
+  const maskTex = new THREE.DataTexture(maskData, MS, MS, THREE.RGBAFormat, THREE.UnsignedByteType);
+  maskTex.wrapS = maskTex.wrapT = THREE.ClampToEdgeWrapping;
+  maskTex.magFilter = THREE.LinearFilter;
+  maskTex.minFilter = THREE.LinearMipmapLinearFilter;
+  maskTex.generateMipmaps = true;
+  maskTex.needsUpdate = true;
+
+  const mat = createTerrainMaterial(maskTex);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  mesh.name = 'terrain';
+
+  return { mesh, material: mat, maskTexture: maskTex, geometry: geo };
+}
+
+export function createTerrainMaterial(maskTex) {
+  const tMud = texMud(), tGrass = texGrassGround(), tRock = texRock(), tSnow = texSnow();
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1.0,
+    metalness: 0.0,
+    dithering: true,
+  });
+  mat.userData.uniforms = {
+    uMask: { value: maskTex },
+    uMud: { value: tMud.map },
+    uMudN: { value: tMud.normalMap },
+    uMudR: { value: tMud.roughnessMap },
+    uGrass: { value: tGrass.map },
+    uGrassN: { value: tGrass.normalMap },
+    uGrassR: { value: tGrass.roughnessMap },
+    uRock: { value: tRock.map },
+    uRockN: { value: tRock.normalMap },
+    uRockR: { value: tRock.roughnessMap },
+    uSnow: { value: tSnow.map },
+    uSnowN: { value: tSnow.normalMap },
+    uSnowR: { value: tSnow.roughnessMap },
+    uWaterY: { value: WATER_LEVEL },
+    uWetness: { value: 0.6 },
+    uTime: { value: 0 },
+  };
+  const U = mat.userData.uniforms;
+
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, U);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWPos; varying vec3 vWNrm;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWNrm = normalize(mat3(modelMatrix) * objectNormal);`);
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWPos; varying vec3 vWNrm;
+        uniform sampler2D uMask, uMud, uMudN, uMudR, uGrass, uGrassN, uGrassR;
+        uniform sampler2D uRock, uRockN, uRockR, uSnow, uSnowN, uSnowR;
+        uniform float uWaterY, uWetness, uTime;
+        ${NOISE_GLSL}
+        vec4 terrainSplat(vec2 wxz, out float rough, out vec2 nxy){
+          vec4 m = texture2D(uMask, wxz / ${WORLD_SIZE.toFixed(1)} + 0.5);
+          // 细节扰动，打散贴图边界
+          float d1 = tn_fbm(wxz * 0.55) - 0.5;
+          float d2 = tn_fbm(wxz * 2.1 + 7.0) - 0.5;
+          float mud   = clamp(m.r + d1 * 0.22 + d2 * 0.10, 0.0, 1.0);
+          float rock  = clamp(m.g + d1 * 0.18 - d2 * 0.08, 0.0, 1.0);
+          float snow  = clamp(m.b + d1 * 0.16, 0.0, 1.0);
+          float grass = clamp(1.0 - mud - rock - snow, 0.0, 1.0);
+          float sum = max(mud + rock + snow + grass, 0.0001);
+          mud /= sum; rock /= sum; snow /= sum; grass /= sum;
+
+          vec4 cMud   = texture2D(uMud,   wxz * 0.62);
+          vec4 cGrass = texture2D(uGrass, wxz * 0.85);
+          vec4 cRock  = texture2D(uRock,  wxz * 0.22);
+          vec4 cSnow  = texture2D(uSnow,  wxz * 0.42);
+          // 第二尺度的细节叠加（避免单层平铺感）
+          cGrass.rgb *= 0.82 + 0.36 * texture2D(uGrass, wxz * 0.17).rgb;
+          cMud.rgb   *= 0.85 + 0.30 * texture2D(uMud,   wxz * 0.06).rgb;
+          cRock.rgb  *= 0.86 + 0.28 * texture2D(uRock,  wxz * 0.05).rgb;
+
+          vec4 albedo = cMud * mud + cGrass * grass + cRock * rock + cSnow * snow;
+          vec2 nMud = texture2D(uMudN, wxz * 0.62).xy * 2.0 - 1.0;
+          vec2 nGr  = texture2D(uGrassN, wxz * 0.85).xy * 2.0 - 1.0;
+          vec2 nRk  = texture2D(uRockN, wxz * 0.22).xy * 2.0 - 1.0;
+          vec2 nSn  = texture2D(uSnowN, wxz * 0.42).xy * 2.0 - 1.0;
+          nxy = nMud * mud + nGr * grass + nRk * rock + nSn * snow;
+          float rMud = texture2D(uMudR, wxz * 0.62).g;
+          float rGr  = texture2D(uGrassR, wxz * 0.85).g;
+          float rRk  = texture2D(uRockR, wxz * 0.22).g;
+          float rSn  = texture2D(uSnowR, wxz * 0.42).g;
+          rough = rMud * mud + rGr * grass + rRk * rock + rSn * snow;
+
+          // 潮湿：靠近水面/水坑的位置变光滑，局部积水
+          float wet = smoothstep(1.15, 0.05, vWPos.y - uWaterY) * uWetness;
+          float puddle = smoothstep(0.62, 0.78, tn_fbm(wxz * 0.42 + 3.1) * 0.8 + 0.1)
+                       * smoothstep(0.9, 0.25, vWPos.y - uWaterY) * uWetness;
+          wet = max(wet, puddle * 0.85);
+          albedo.rgb *= mix(1.0, 0.78, wet * 0.8);
+          rough = mix(rough, 0.18, clamp(wet, 0.0, 0.9));
+          return vec4(albedo.rgb, clamp(wet, 0.0, 1.0));
+        }`)
+      .replace('#include <map_fragment>', `
+        float tRough; vec2 tN;
+        float tWet0;
+        {
+          vec4 sp = terrainSplat(vWPos.xz, tRough, tN);
+          diffuseColor.rgb *= sp.rgb;
+          tWet0 = sp.a;
+        }`)
+      .replace('#include <roughnessmap_fragment>', `
+        float roughnessFactor = tRough;`)
+      .replace('#include <normal_fragment_maps>', `
+        {
+          vec3 geoN = normalize(vWNrm);
+          vec3 T = normalize(vec3(1.0, 0.0, 0.0) - geoN * geoN.x + vec3(0.0001));
+          vec3 B = normalize(cross(geoN, T));
+          vec3 wn = normalize(geoN + (T * tN.x + B * tN.y) * 0.85);
+          normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+        }`)
+      .replace('#include <dithering_fragment>', `
+        #include <dithering_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'terrain-splat-v1';
+  return mat;
+}
