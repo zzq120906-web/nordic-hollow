@@ -350,6 +350,11 @@ export function createTerrainMaterial(maskTex) {
           vec2 nRk  = texture2D(uRockN, wxz * 0.22).xy * 2.0 - 1.0;
           vec2 nSn  = texture2D(uSnowN, wxz * 0.42).xy * 2.0 - 1.0;
           nxy = nMud * mud + nGr * grass + nRk * rock + nSn * snow;
+          // 高频细节法线：近处地面出现细碎起伏（泥壳、砾石、草根）
+          vec2 nMud2 = texture2D(uMudN, wxz * 3.15).xy * 2.0 - 1.0;
+          vec2 nRk2 = texture2D(uRockN, wxz * 1.35 + 11.0).xy * 2.0 - 1.0;
+          vec2 nGr2 = texture2D(uGrassN, wxz * 2.45 + 23.0).xy * 2.0 - 1.0;
+          nxy += (nMud2 * mud + nRk2 * rock + nGr2 * grass) * 0.55;
           float rMud = texture2D(uMudR, wxz * 0.62).g;
           float rGr  = texture2D(uGrassR, wxz * 0.85).g;
           float rRk  = texture2D(uRockR, wxz * 0.22).g;

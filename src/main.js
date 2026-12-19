@@ -12,10 +12,10 @@ import { Particles } from './utils.js';
    ===================================================================== */
 
 const TIERS = {
-  low: { label: '低', pixelRatio: 0.68, shadowSize: 1024, grassCount: 12000, grassRadius: 30, sdfRes: 176, waterSteps: 22, taa: false, bloom: 0.22, shadows: true },
-  medium: { label: '中', pixelRatio: 0.85, shadowSize: 2048, grassCount: 26000, grassRadius: 38, sdfRes: 224, waterSteps: 32, taa: true, bloom: 0.28, shadows: true },
-  high: { label: '高', pixelRatio: 1.0, shadowSize: 4096, grassCount: 46000, grassRadius: 44, sdfRes: 272, waterSteps: 42, taa: true, bloom: 0.30, shadows: true },
-  ultra: { label: '极致', pixelRatio: 1.3, shadowSize: 4096, grassCount: 68000, grassRadius: 50, sdfRes: 320, waterSteps: 52, taa: true, bloom: 0.32, shadows: true },
+  low: { label: '低', pixelRatio: 0.68, shadowSize: 1024, grassCount: 12000, grassRadius: 30, sdfRes: 176, waterSteps: 22, taa: false, bloom: 0.22, shadows: true, ssao: false },
+  medium: { label: '中', pixelRatio: 0.85, shadowSize: 2048, grassCount: 26000, grassRadius: 38, sdfRes: 224, waterSteps: 32, taa: true, bloom: 0.28, shadows: true, ssao: true },
+  high: { label: '高', pixelRatio: 1.0, shadowSize: 4096, grassCount: 46000, grassRadius: 44, sdfRes: 272, waterSteps: 42, taa: true, bloom: 0.30, shadows: true, ssao: true },
+  ultra: { label: '极致', pixelRatio: 1.3, shadowSize: 4096, grassCount: 68000, grassRadius: 50, sdfRes: 320, waterSteps: 52, taa: true, bloom: 0.32, shadows: true, ssao: true },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -100,6 +100,9 @@ async function init() {
   if (qp.get('taa') === '0') state.quality.taa = false;
   if (qp.get('grass')) state.quality.grassCount = Number(qp.get('grass'));
   window.__noShadows = qp.get('shadows') === '0';
+  window.__noSSAO = qp.get('ssao') === '0';
+  window.__aoStrength = Number(qp.get('ao') || 2.2);
+  window.__aoDebug = qp.get('aodbg') === '1';
   const __t0 = performance.now();
   const mark = (n) => { if (qp.get('t')) console.log('[T]', n, Math.round(performance.now() - __t0)); };
   post = new PostFX(renderer, state.quality);
@@ -442,6 +445,10 @@ function renderFrame(dt) {
     bloomThreshold: 1.05,
     vignette: 0.3,
     grain: 0.016,
+    ssao: state.quality.ssao !== false && !window.__noSSAO,
+    aoAmount: 1.0,
+    aoStrength: window.__aoStrength || 2.2,
+    aoDebug: window.__aoDebug === true,
   });
 }
 

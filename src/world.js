@@ -62,6 +62,7 @@ export class World {
     M.hay = triMaterial('hay', 0.85, { roughness: 1.0, color: 0xd8c48a });
     M.rust = triMaterial('rust', 0.7, { roughness: 0.9, metalness: 0.4 });
     M.needles = new THREE.MeshStandardMaterial({ color: 0x2c3a26, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide, flatShading: false });
+    M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.32, roughness: 0.95, color: 0x9fbf85 });
     M.leaves = plainMaterial('leaves', { side: THREE.DoubleSide, alphaTest: 0.35, roughness: 0.9, color: 0xd8c090 });
     M.glass = plainMaterial('glass', { roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, envMapIntensity: 1.4, depthWrite: false });
     M.dark = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.9 });
@@ -790,6 +791,7 @@ export class World {
     const pineBatches = pineVariants.map((v) => ({
       trunk: new Batch(v.trunk, M.bark, { castShadow: true, receiveShadow: true }),
       needles: new Batch(v.needles, M.needles, { castShadow: true, receiveShadow: true }),
+      cards: new Batch(v.cards, M.pineCards, { castShadow: true, receiveShadow: true }),
     }));
     const birchBatches = birchVariants.map((v) => ({
       trunk: new Batch(v.trunk, M.birch, { castShadow: true, receiveShadow: true }),
@@ -819,7 +821,7 @@ export class World {
         b.trunk.add(m); b.leaves.add(m);
       } else {
         const b = pineBatches[Math.floor(rng() * pineBatches.length)];
-        b.trunk.add(m); b.needles.add(m);
+        b.trunk.add(m); b.needles.add(m); if (b.cards) b.cards.add(m);
       }
       this.colliders.push({ cx: x, cz: z, yaw: 0, hx: 0.30 * s, hz: 0.30 * s, minY: y, maxY: y + 12 * s, step: false });
       this.sdf.addCyl(x, z, x + 0.1, z, y, y + 11 * s, 0.28 * s, 0.12 * s, 0x4a4030);
@@ -838,6 +840,7 @@ export class World {
     pineBatches.forEach((b) => {
       const t = b.trunk.build('pine-trunk'); if (t) this.root.add(t);
       const n = b.needles.build('pine-needles'); if (n) { n.receiveShadow = false; this.root.add(n); }
+      const c = b.cards && b.cards.build('pine-cards'); if (c) { c.receiveShadow = false; this.root.add(c); }
     });
     birchBatches.forEach((b) => {
       const t = b.trunk.build('birch-trunk'); if (t) this.root.add(t);

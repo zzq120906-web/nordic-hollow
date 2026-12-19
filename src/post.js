@@ -49,6 +49,14 @@ export class PostFX {
     this.accumIdx = 0;
     this.bloomA = [new THREE.WebGLRenderTarget(2, 2, rtOpt), new THREE.WebGLRenderTarget(2, 2, rtOpt)];
     this.bloomB = [new THREE.WebGLRenderTarget(2, 2, rtOpt), new THREE.WebGLRenderTarget(2, 2, rtOpt)];
+    // --- 屏幕空间环境光遮蔽（半分辨率）---
+    this.aoRT = new THREE.WebGLRenderTarget(2, 2, {
+      type: THREE.UnsignedByteType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+      stencilBuffer: false,
+    });
 
     // --- 材质 ---
     this.taaMat = new THREE.ShaderMaterial({
@@ -88,6 +96,84 @@ export class PostFX {
       depthTest: false, depthWrite: false,
     });
 
+    this.aoMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDepth: { value: null },
+        uProj: { value: new THREE.Matrix4() },
+        uProjInv: { value: new THREE.Matrix4() },
+        uTexel: { value: new THREE.Vector2(1, 1) },
+        uRadius: { value: 0.85 },
+        uStrength: { value: 1.15 },
+        uProjScale: { value: 500 },
+      },
+      vertexShader: VERT,
+      fragmentShader: /* glsl */`
+        uniform sampler2D tDepth;
+        uniform mat4 uProj, uProjInv;
+        uniform vec2 uTexel;
+        uniform float uRadius, uStrength, uProjScale;
+        varying vec2 vUv;
+
+        vec3 viewPos(vec2 uv, out float d){
+          d = texture2D(tDepth, uv).x;
+          vec4 c = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+          vec4 v = uProjInv * c;
+          return v.xyz / v.w;
+        }
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 3571.7); }
+
+        void main(){
+          float d0;
+          vec3 p = viewPos(vUv, d0);
+          if (d0 >= 0.99999) { gl_FragColor = vec4(1.0); return; }   // 天空
+
+          // 深度差分求法线
+          float dl, dr, du, dd;
+          vec3 pl = viewPos(vUv - vec2(uTexel.x, 0.0), dl);
+          vec3 pr = viewPos(vUv + vec2(uTexel.x, 0.0), dr);
+          vec3 pu = viewPos(vUv + vec2(0.0, uTexel.y), du);
+          vec3 pd = viewPos(vUv - vec2(0.0, uTexel.y), dd);
+          vec3 dx = (dr > 0.99999 || dl > 0.99999) ? vec3(1.0, 0.0, 0.0) : (pr - pl);
+          vec3 dy = (du > 0.99999 || dd > 0.99999) ? vec3(0.0, 1.0, 0.0) : (pu - pd);
+          vec3 n = normalize(cross(dx, dy));
+          if (dot(n, -p) < 0.0) n = -n;
+
+          // 切线基
+          vec3 up = abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+          vec3 tg = normalize(cross(up, n));
+          vec3 bt = cross(n, tg);
+
+          float rot = hash(vUv) * 6.2831853;
+          float occ = 0.0;
+          const int N = 14;
+          for (int i = 0; i < N; i++) {
+            float fi = float(i);
+            // 黄金角半球核
+            float phi = fi * 2.39996323 + rot;
+            float ct = (fi + 0.5) / float(N);
+            float st = sqrt(max(0.0, 1.0 - ct * ct));
+            vec3 hd = vec3(cos(phi) * st, sin(phi) * st, ct);
+            float r = uRadius * (0.25 + 0.75 * fract(fi * 0.6180339887 + rot * 0.159));
+            vec3 s = p + (tg * hd.x + bt * hd.y + n * hd.z) * r;
+
+            vec4 cp = uProj * vec4(s, 1.0);
+            vec2 suv = (cp.xy / cp.w) * 0.5 + 0.5;
+            if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
+            float ds;
+            vec3 q = viewPos(suv, ds);
+            if (ds >= 0.99999) continue;
+            float dz = q.z - s.z;               // >0：真实表面挡在采样点前面（视图空间 -z 向前）
+            if (dz <= 0.0) continue;
+            occ += (1.0 - smoothstep(r * 0.6, r * 1.4, dz))
+                 * (1.0 - smoothstep(r * 0.5, r * 1.2, abs(dz)));
+          }
+          float ao = 1.0 - clamp(occ / float(N) * uStrength, 0.0, 0.9);
+          float z = max(-p.z, 0.1);
+          ao = mix(1.0, ao, 1.0 - smoothstep(70.0, 150.0, z));   // 远处淡出
+          gl_FragColor = vec4(vec3(ao), 1.0);        }`,
+      depthTest: false, depthWrite: false,
+    });
+
     this.brightMat = new THREE.ShaderMaterial({
       uniforms: { tSrc: { value: null }, uThreshold: { value: 1.05 }, uKnee: { value: 0.55 } },
       vertexShader: VERT,
@@ -124,14 +210,16 @@ export class PostFX {
     this.finalMat = new THREE.ShaderMaterial({
       uniforms: {
         tSrc: { value: null }, tBloom: { value: null }, tBloom2: { value: null },
+        tAO: { value: null }, uAO: { value: 1.0 }, uAODebug: { value: 0.0 }, uAOTexel: { value: new THREE.Vector2(1, 1) },
         uExposure: { value: 1.0 }, uBloom: { value: 0.30 }, uVignette: { value: 0.28 },
         uGrain: { value: 0.022 }, uTime: { value: 0 }, uSat: { value: 1.02 },
         uRes: { value: new THREE.Vector2(1, 1) },
       },
       vertexShader: VERT,
       fragmentShader: /* glsl */`
-        uniform sampler2D tSrc, tBloom, tBloom2;
-        uniform float uExposure, uBloom, uVignette, uGrain, uTime, uSat;
+        uniform sampler2D tSrc, tBloom, tBloom2, tAO;
+        uniform float uExposure, uBloom, uVignette, uGrain, uTime, uSat, uAO, uAODebug;
+        uniform vec2 uAOTexel;
         uniform vec2 uRes;
         varying vec2 vUv;
 
@@ -150,6 +238,14 @@ export class PostFX {
           col.r = texture2D(tSrc, uv - dir * ca).r;
           col.g = texture2D(tSrc, uv).g;
           col.b = texture2D(tSrc, uv + dir * ca).b;
+
+          // 环境光遮蔽（半分辨率上采样）
+          vec2 ao1 = vec2(1.5, 0.5) * uAOTexel, ao2 = vec2(-1.5, 0.5) * uAOTexel;
+          vec2 ao3 = vec2(0.5, -1.5) * uAOTexel, ao4 = vec2(-0.5, -1.5) * uAOTexel;
+          float ao = 0.25 * (texture2D(tAO, uv + ao1).r + texture2D(tAO, uv + ao2).r
+                            + texture2D(tAO, uv + ao3).r + texture2D(tAO, uv + ao4).r);
+          if (uAODebug > 0.5) { gl_FragColor = vec4(vec3(ao), 1.0); return; }
+          col *= mix(1.0, ao, uAO);
 
           vec3 bl = texture2D(tBloom, uv).rgb * 0.6 + texture2D(tBloom2, uv).rgb * 0.9;
           col += bl * uBloom;
@@ -190,6 +286,10 @@ export class PostFX {
       this.sceneRT.depthTexture.needsUpdate = true;
     }
     this.accum.forEach((t) => t.setSize(w, h));
+    const aw = Math.max(1, Math.floor(w / 2)), ah = Math.max(1, Math.floor(h / 2));
+    this.aoRT.setSize(aw, ah);
+    this.aoMat.uniforms.uTexel.value.set(1 / aw, 1 / ah);
+    this.finalMat.uniforms.uAOTexel.value.set(1 / aw, 1 / ah);
     const bw = Math.max(1, Math.floor(w / 2)), bh = Math.max(1, Math.floor(h / 2));
     const cw = Math.max(1, Math.floor(w / 4)), ch = Math.max(1, Math.floor(h / 4));
     this.bloomA[0].setSize(bw, bh); this.bloomA[1].setSize(bw, bh);
@@ -228,6 +328,19 @@ export class PostFX {
       this.accumIdx = 1 - this.accumIdx;
     }
 
+    // 2.5) 环境光遮蔽
+    let aoTex = null;
+    if (params.ssao !== false) {
+      const a = this.aoMat.uniforms;
+      a.tDepth.value = this.sceneRT.depthTexture;
+      a.uProj.value.copy(camera.projectionMatrix);
+      a.uProjInv.value.copy(camera.projectionMatrixInverse);
+      a.uProjScale.value = 0.5 * this.height * camera.projectionMatrix.elements[5];
+      a.uStrength.value = params.aoStrength ?? 1.15;
+      this.blit(this.aoMat, this.aoRT);
+      aoTex = this.aoRT.texture;
+    }
+
     // 3) 泛光
     this.brightMat.uniforms.tSrc.value = src;
     this.brightMat.uniforms.uThreshold.value = params.bloomThreshold ?? 1.1;
@@ -254,6 +367,9 @@ export class PostFX {
     u.tSrc.value = src;
     u.tBloom.value = this.bloomA[0].texture;
     u.tBloom2.value = this.bloomB[1].texture;
+    u.tAO.value = aoTex;
+    u.uAO.value = aoTex ? (params.aoAmount ?? 1.0) : 0.0;
+    u.uAODebug.value = params.aoDebug ? 1.0 : 0.0;
     u.uExposure.value = params.exposure ?? 1.0;
     u.uBloom.value = params.bloom ?? 0.3;
     u.uVignette.value = params.vignette ?? 0.28;

@@ -182,6 +182,7 @@ export function makePine(rng, height = 12) {
     rad = rTop;
   }
   // 枝叶：一簇压扁的圆锥，半径自下而上递减，边缘错落
+  const cardParts = [];
   const layers = 19;
   for (let i = 0; i < layers; i++) {
     const t = i / (layers - 1);
@@ -193,6 +194,16 @@ export function makePine(rng, height = 12) {
     cone.applyMatrix4(boxMatrix(bendX * (ly / height) + jx, ly + lh * 0.22, bendZ * (ly / height) + jz,
       1, 1, 1, 0, rng() * 3.14, (rng() - 0.5) * 0.10));
     needleParts.push(cone);
+    // 针叶卡片：两层交叉面片，打散圆锥的规则轮廓
+    if (i % 2 === 0) {
+      const cw = rr * 1.45, ch = lh * 1.85;
+      cardParts.push(cardGeo(cw, ch, boxMatrix(
+        bendX * (ly / height) + jx, ly, bendZ * (ly / height) + jz,
+        1, 1, 1, 0, rng() * 3.14, 0)));
+      cardParts.push(cardGeo(cw * 0.9, ch * 0.92, boxMatrix(
+        bendX * (ly / height) + jx, ly, bendZ * (ly / height) + jz,
+        1, 1, 1, 0, rng() * 3.14 + 1.5708, 0)));
+    }
   }
   // 顶端细锥
   const tip = new THREE.ConeGeometry(0.28, height * 0.14, 8, 1, true);
@@ -201,6 +212,7 @@ export function makePine(rng, height = 12) {
   return {
     trunk: mergeGeos(trunkParts),
     needles: mergeGeos(needleParts),
+    cards: mergeGeos(cardParts),
   };
 }
 
