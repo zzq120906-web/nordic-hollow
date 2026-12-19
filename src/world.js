@@ -957,15 +957,15 @@ export class World {
       radius: quality.grassRadius,
       blocked: (x, z) => this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r * 0.85),
       tint: 0xffffff,
-      width: 0.016,
+      width: 0.012,
     });
     this.tallGrass = new GrassField(this.scene, {
-      count: Math.floor(quality.grassCount * 0.35),
+      count: Math.floor(quality.grassCount * 0.10),
       radius: quality.grassRadius * 0.85,
       blocked: (x, z) => this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r * 0.85),
-      tint: 0xd8c8a0,
+      tint: 0xbfb28c,
       tall: true,
-      width: 0.05,
+      width: 0.03,
     });
     this.reeds = new Reeds(this.scene, (x, z) => this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r));
     const reedMesh = this.reeds.build(new THREE.Vector3(POND.x, 0, POND.z), 34);

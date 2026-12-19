@@ -182,12 +182,12 @@ export function makePine(rng, height = 12) {
     rad = rTop;
   }
   // 枝叶：一簇压扁的圆锥，半径自下而上递减，边缘错落
-  const layers = 13;
+  const layers = 19;
   for (let i = 0; i < layers; i++) {
     const t = i / (layers - 1);
     const ly = height * (0.16 + t * 0.80);
     const rr = (1.0 - t * 0.90) * (1.75 + rng() * 0.55) + 0.22;
-    const lh = height * (0.10 + rng() * 0.05) * (1.0 - t * 0.35);
+    const lh = height * (0.13 + rng() * 0.05) * (1.0 - t * 0.30);
     const jx = (rng() - 0.5) * 0.16, jz = (rng() - 0.5) * 0.16;
     const cone = new THREE.ConeGeometry(rr, lh, 10, 1, true);
     cone.applyMatrix4(boxMatrix(bendX * (ly / height) + jx, ly + lh * 0.22, bendZ * (ly / height) + jz,

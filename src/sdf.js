@@ -355,7 +355,10 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
       }
 
       void main(){
-        float depth = uWaterY - texture(uHeight, (vWPos.xz / uWorld) + 0.5).r;
+        vec4 hgt = texture2D(uHeight, (vWPos.xz / uWorld) + 0.5);
+        float hnorm = (hgt.r * 255.0 * 256.0 + hgt.g * 255.0) / 65535.0;
+        float terrainY = mix(-8.0, 24.0, hnorm);
+        float depth = uWaterY - terrainY;
         if (depth <= 0.002) discard;
 
         vec3 V = normalize(cameraPosition - vWPos);
@@ -408,7 +411,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         vec3 col = mix(waterCol, reflCol, clamp(F, 0.03, 0.92)) + sunSpec * F;
 
         // 岸边泡沫/湿痕
-        float shore = 1.0 - smoothstep(0.0, 0.28, depth);
+        float shore = smoothstep(0.004, 0.05, depth) * (1.0 - smoothstep(0.06, 0.30, depth));
         col = mix(col, vec3(0.30, 0.31, 0.30) * (0.5 + 0.5 * tn_fbm(vWPos.xz * 3.0)), shore * 0.28);
 
         float fogF = 1.0 - exp(-pow(uFogDensity * dist, 2.0));

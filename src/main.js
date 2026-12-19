@@ -54,15 +54,23 @@ let sky, terrain, sdfScene, world, player, post, rain, dust, heightTex;
 /* ---------------- 高度纹理（供水面求深度） ---------------- */
 function buildHeightTexture() {
   const N = 512;
-  const data = new Float32Array(N * N);
+  // 高度打包成 RG 两通道（16 位精度），避免依赖浮点纹理的线性过滤支持
+  const data = new Uint8Array(N * N * 4);
+  const H_MIN = -8, H_MAX = 24;
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
       const x = -WORLD_SIZE / 2 + (i + 0.5) / N * WORLD_SIZE;
       const z = -WORLD_SIZE / 2 + (j + 0.5) / N * WORLD_SIZE;
-      data[j * N + i] = terrainHeight(x, z);
+      const hn = Math.min(1, Math.max(0, (terrainHeight(x, z) - H_MIN) / (H_MAX - H_MIN)));
+      const v = Math.round(hn * 65535);
+      const o = (j * N + i) * 4;
+      data[o] = (v >> 8) & 255;
+      data[o + 1] = v & 255;
+      data[o + 2] = 0;
+      data[o + 3] = 255;
     }
   }
-  const tex = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.FloatType);
+  const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;

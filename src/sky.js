@@ -75,7 +75,7 @@ const WEATHERS = {
     ground: new THREE.Color(0.11, 0.115, 0.10),
     cloud: 0.34,
     haze: 0.12,
-    fogDensity: 0.0024,
+    fogDensity: 0.0058,
     fogColor: new THREE.Color(0.68, 0.76, 0.88),
     envIntensity: 1.15,
     wetness: 0.25,
