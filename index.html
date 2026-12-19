@@ -137,12 +137,12 @@
       if (el) el.textContent = txt;
       if (bar && pct != null) bar.style.width = (pct * 100).toFixed(1) + '%';
     };
-    var url = './vendor/three.module.min.js';
+    var url = './src/app.min.js';
     show('下载渲染引擎…', 0.01);
     var t0 = Date.now();
     fetch(url, { cache: 'force-cache' }).then(function (res) {
       if (!res.ok || !res.body) { show('初始化…', 0.02); return; }
-      var total = Number(res.headers.get('content-length')) || 687458;
+      var total = Number(res.headers.get('content-length')) || 639516;
       var reader = res.body.getReader();
       var got = 0;
       var pump = function () {
@@ -159,6 +159,6 @@
     window.__engineT0 = t0;
   })();
 </script>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/app.min.js"></script>
 </body>
 </html>
