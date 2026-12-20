@@ -49,7 +49,7 @@ export class World {
     M.red = triMaterial('woodRed', 0.52, { roughness: 1.0, normalStrength: 1.0 });
     M.grey = triMaterial('woodGrey', 0.6, { roughness: 1.0 });
     M.greyDark = triMaterial('woodGrey', 0.5, { color: 0x9d968c, roughness: 1.0 });
-    M.floor = triMaterial('woodFloor', 1.1, { roughness: 0.95, color: 0x9a8b76 });
+    M.floor = new THREE.MeshStandardMaterial({ color: 0x3b342c, roughness: 1.0, metalness: 0.0 });
     M.stone = triMaterial('stone', 0.30, { roughness: 1.0, color: 0xa39d92 });
     M.plinth = triMaterial('stone', 0.42, { roughness: 1.0, color: 0x6f6a61 });
     M.stoneBig = triMaterial('stone', 0.16, { roughness: 1.0 });
@@ -249,9 +249,9 @@ export class World {
     this.footprints.push({ x: px, z: pz, r: 12 });
 
     // 石基（向下加厚埋入地面，坡地上不会露出悬空空隙）
-    this.box(f, M.plinth, 0, -0.95, 0, W + 0.7, 2.7, D + 0.7, { sdfColor: 0x5a5750 });
+    this.box(f, M.plinth, 0, -1.22, 0, W + 0.7, 2.7, D + 0.7, { sdfColor: 0x5a5750 });
     // 地板
-    this.vis(f, M.floor, 0, 0.30, 0, W - 0.2, 0.10, D - 0.2);
+    this.vis(f, M.floor, 0, 0.34, 0, W - 0.2, 0.10, D - 0.2);
 
     // 四面墙
     const doorOpening = { u: 0, v: 1.55, w: 3.1, h: 3.0 };
@@ -377,8 +377,8 @@ export class World {
     const W = 11.5, D = 8.2, wallH = 5.9, ridgeH = 9.0;
     this.footprints.push({ x: px, z: pz, r: 10 });
 
-    this.box(f, M.plinth, 0, -0.9, 0, W + 0.6, 2.5, D + 0.6, { sdfColor: 0x605c54 });
-    this.vis(f, M.floor, 0, 0.28, 0, W - 0.5, 0.12, D - 0.5);
+    this.box(f, M.plinth, 0, -1.17, 0, W + 0.6, 2.5, D + 0.6, { sdfColor: 0x605c54 });
+    this.vis(f, M.floor, 0, 0.34, 0, W - 0.5, 0.12, D - 0.5);
 
     const door = { u: -1.2, v: 1.30, w: 1.15, h: 2.35 };
     const winsFront = [
@@ -1058,6 +1058,11 @@ export class World {
     return h;
   }
 }
+
+
+
+
+
 
 
 

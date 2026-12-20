@@ -344,15 +344,15 @@ export function texMud() {
   return build('mud', 384, (u, v, p) => {
     const n = pfbm(u * 3, v * 3, 6, 8, 0.6);
     const clumps = pfbm(u * 14, v * 14, 4, 16, 0.55);
-    const stones = smoothstep(0.72, 0.86, pfbm(u * 22 + 5, v * 22 + 3, 3, 32, 0.5) * 0.5 + 0.5);
+    const stones = smoothstep(0.74, 0.88, pfbm(u * 46 + 5, v * 46 + 3, 3, 32, 0.5) * 0.5 + 0.5);
     const grit = pfbm(u * 90, v * 90, 2, 128, 0.5);
     let c = 0.075 + n * 0.065 + clumps * 0.042 + (grit - 0.5) * 0.05;
-    p.r = c * 1.12 + stones * 0.095;
-    p.g = c * 0.97 + stones * 0.092;
-    p.b = c * 0.82 + stones * 0.086;
-    p.h = 0.5 + n * 0.4 + clumps * 0.28 + stones * 0.3 + (grit - 0.5) * 0.35;
-    p.rough = 0.72 + clumps * 0.16 - stones * 0.08;
-  }, { normalStrength: 5.0 });
+    p.r = c * 1.12 + stones * 0.05;
+    p.g = c * 0.97 + stones * 0.048;
+    p.b = c * 0.82 + stones * 0.044;
+    p.h = 0.5 + n * 0.4 + clumps * 0.28 + stones * 0.14 + (grit - 0.5) * 0.35;
+    p.rough = 0.78 + clumps * 0.12 - stones * 0.05;
+  }, { normalStrength: 2.4 });
 }
 
 /** 草地层（贴地细节，草叶由几何体提供） */
