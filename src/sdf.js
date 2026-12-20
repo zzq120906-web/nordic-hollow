@@ -402,13 +402,13 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
           vec3 n2 = sdfNormal(hitP);
           reflCol = shadeHit(hitP, n2, refl) * 1.00;
           // 朝上的平地/雪坡反射很弱（粗糙散射），否则岸边雪地会在水里糊成一块白板
-          reflCol *= 1.0 - 0.72 * smoothstep(0.50, 0.95, abs(n2.y));
+          reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
           // 粗糙水面：混一点天空，打散硬接缝
           reflCol = mix(reflCol, skyDim, 0.22);
           float f = 1.0 - exp(-pow(uFogDensity * th * 1.35, 2.0));
           reflCol = mix(reflCol, uFogColor * 0.72, clamp(f * 0.55, 0.0, 0.42));
           // 掠射角下远处命中/未命中的边界会沿体素格切出一条硬线：按命中距离软过渡到天空
-          reflCol = mix(skyDim, reflCol, smoothstep(80.0, 26.0, th));
+          reflCol = mix(skyDim, reflCol, smoothstep(30.0, 7.0, th));
         } else {
           reflCol = skyDim;
         }
@@ -419,7 +419,14 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
           reflCol *= rl > 1e-4 ? knee / rl : 1.0;
         }
         // 反差收拢：把"亮雪反射"与"暗林反射"都往水体中灰blue拉，消除水面上的亮色分界带
-        reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.32);
+// 体素代理在掠射角会把「地平线雾白」与「暗岸」切成一块块带直边的多边形：
+        // 去饱和 + 亮度上限 + 底色回拉，把这种块面压成均匀的水面
+        {
+          float rl2 = dot(reflCol, vec3(0.299, 0.587, 0.114));
+          reflCol = mix(vec3(rl2), reflCol, 0.40);
+          reflCol = min(reflCol, vec3(0.34));
+        }
+        reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.30);
 
         // 折射：按水深估算水底颜色（避免体素代理造成的色带）
         float dn = clamp(depth, 0.0, 6.0);
