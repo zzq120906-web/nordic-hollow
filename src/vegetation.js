@@ -350,17 +350,17 @@ export function makeBirch(rng, height = 10) {
   }
 
   // 树冠：卵形体积内均匀铺叶片卡（真实树冠轮廓，杜绝"白杆 + 几颗红点"）
-  const crownN = 78;
-  const cy = height * 0.72, ry = height * 0.30, rx = 2.05, rz = 2.05;
+  const crownN = 150;
+  const cy = height * 0.66, ry = height * 0.34, rx = 2.35, rz = 2.35;
   for (let k = 0; k < crownN; k++) {
     const u = rng() * 2 - 1;
     const th = rng() * Math.PI * 2;
     const sh = Math.sqrt(Math.max(0, 1 - u * u));
-    const s = 0.45 + Math.pow(rng(), 0.55) * 0.55;
+    const s = 0.30 + Math.pow(rng(), 0.42) * 0.70;
     const px = bx * 0.7 + Math.cos(th) * sh * rx * s;
     const py = cy + u * ry * s;
     const pz = bz * 0.7 + Math.sin(th) * sh * rz * s;
-    const ll = 0.52 + rng() * 0.46;
+    const ll = 0.62 + rng() * 0.52;
     const lm = boxMatrix(px, py, pz, ll, ll * (0.85 + rng() * 0.32), 1,
       rng() * 0.8, (rng() - 0.5) * 1.9, (rng() - 0.5) * 1.9);
     leafParts.push(cardGeo(1, 1, lm));
@@ -440,32 +440,42 @@ export function makeRockGeo(rng, detail = 3) {
   const p = g.attributes.position;
   const v = new THREE.Vector3();
   const sa = rng() * 60, sb = rng() * 60;
+  // 每块石头一个固定长宽比：有的像卧牛，有的像方块，不再全是"圆土豆"
+  const eX = 0.78 + rng() * 0.62, eZ = 0.78 + rng() * 0.62;
   const planes = [];
-  const nPl = 2 + (rng() < 0.6 ? 1 : 0);
+  const nPl = 1 + (rng() < 0.55 ? 1 : 0);
   for (let i = 0; i < nPl; i++) {
     const a = rng() * Math.PI * 2;
-    const e = (rng() - 0.35) * 1.2;
+    const e = (rng() - 0.35) * 0.9;
     planes.push({
       n: new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)).normalize(),
-      d: 0.52 + rng() * 0.20,
+      d: 0.58 + rng() * 0.16,
     });
   }
+  let yMin = 1e9;
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
+    // 三档噪声幅度收小 → 轮廓是"被磨过的漂砾"，不再是乱七八糟的疙瘩
     let r = 1
-      + (vnoise3(v.x * 1.85 + sa, v.y * 1.85, v.z * 1.85) - 0.5) * 0.46
-      + (vnoise3(v.x * 4.2, v.y * 4.2 + sb, v.z * 4.2) - 0.5) * 0.20
-      + (vnoise3(v.x * 9.5, v.y * 9.5, v.z * 9.5 + sa) - 0.5) * 0.075
-      + (vnoise3(v.x * 19, v.y * 19, v.z * 19) - 0.5) * 0.030;
+      + (vnoise3(v.x * 1.6 + sa, v.y * 1.6, v.z * 1.6) - 0.5) * 0.30
+      + (vnoise3(v.x * 3.6, v.y * 3.6 + sb, v.z * 3.6) - 0.5) * 0.12
+      + (vnoise3(v.x * 8.0, v.y * 8.0, v.z * 8.0 + sa) - 0.5) * 0.04;
     v.multiplyScalar(r);
-    // 解理面：超出平面就压回去，形成石板似的平断面
+    v.x *= eX; v.z *= eZ;
+    // 解理面：切出一两个平断面（冰川漂砾的典型特征）
     for (const pl of planes) {
       const dd = v.dot(pl.n);
-      if (dd > pl.d) v.addScaledVector(pl.n, -(dd - pl.d) * 0.92);
+      if (dd > pl.d) v.addScaledVector(pl.n, -(dd - pl.d) * 0.88);
     }
-    // 压扁 + 底部坐平
-    v.y *= 0.80;
-    if (v.y < -0.30) v.y = -0.30 - (v.y + 0.30) * 0.25;
+    v.y *= 0.74;
+    if (v.y < yMin) yMin = v.y;
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  // 底部坐平到 -0.42（世界坐标里用 y = 地面 + 0.42*sy 就能严丝合缝地"长"在地里）
+  const floorY = -0.42;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    if (v.y < floorY) v.y = floorY + (v.y - floorY) * 0.18;
     p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();          // 非索引几何 → 平面法线，棱面清晰

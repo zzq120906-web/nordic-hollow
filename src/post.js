@@ -225,6 +225,7 @@ export class PostFX {
         uRes: { value: new THREE.Vector2(1, 1) },
         uSunView: { value: new THREE.Vector3(0, 0, -1) },
         uSunVis: { value: 0 },
+        uSunUv: { value: new THREE.Vector2(0.5, 0.5) },
         uSunTint: { value: new THREE.Color(1.0, 0.95, 0.86) },
       },
       vertexShader: VERT,
@@ -236,6 +237,7 @@ export class PostFX {
         uniform vec2 uRes;
         uniform vec3 uSunView;        // 太阳方向（视图空间，已归一化）
         uniform float uSunVis;        // 太阳可见度（被地形/建筑挡住时衰减）
+        uniform vec2 uSunUv;          // 太阳在屏幕上的 uv（由 CPU 侧投影得到）
         uniform vec3 uSunTint;
         varying vec2 vUv;
 
@@ -271,21 +273,18 @@ export class PostFX {
           vec3 bl = texture2D(tBloom, uv).rgb * 0.6 + texture2D(tBloom2, uv).rgb * 0.9;
           col += bl * uBloom;
 
-          // 太阳光晕 / 眩光（看向太阳时出现，抬头离开就消失）
+          // 太阳光晕 / 眩光：以屏幕坐标为准（与天空里那颗太阳严格重合）
           {
             float aspect = uRes.x / max(uRes.y, 1.0);
-            vec3 rd = viewRay(uv, aspect, 0.72);
-            vec3 sd = normalize(uSunView);
-            float d = max(dot(rd, sd), 0.0);
-            float core = pow(d, 6000.0) * 2.2;           // 太阳本体
-            float glow = pow(d, 420.0) * 0.42;           // 紧贴太阳的一圈眩光
-            float wide = pow(d, 60.0) * 0.10;            // 大范围大气散射（很淡）
-            float streak = pow(d, 2000.0) * 0.30;
-            float amt = uSunVis * (core + glow + wide + streak);
-            // 极轻的环形鬼影，避免"贴纸感"
-            vec2 sunUv = vec2(0.5) + sd.xy / max(-sd.z, 0.08) * 0.5 / 0.72;
-            vec2 gd = uv - sunUv;
-            float ghost = exp(-dot(gd, gd) * 90.0) * uSunVis * 0.06;
+            vec2 dv = (uv - uSunUv) * vec2(aspect, 1.0);
+            float r2 = dot(dv, dv);
+            float glow = exp(-r2 * 900.0) * 0.30;         // 紧贴太阳的一小圈
+            float wide = exp(-r2 * 120.0) * 0.10;         // 大气散射的宽晕
+            float streak = exp(-abs(dv.y) * 520.0) * exp(-abs(dv.x) * 3.2) * 0.10;  // 地平线以上的横向拉伸
+            float amt = uSunVis * (glow + wide + streak);
+            // 极轻的对角鬼影
+            vec2 gd = uv - (uSunUv + vec2(0.10, 0.14));
+            float ghost = exp(-dot(gd, gd) * 260.0) * uSunVis * 0.045;
             col += uSunTint * amt + vec3(0.55, 0.72, 1.0) * ghost;
           }
 
@@ -436,6 +435,7 @@ export class PostFX {
     if (params.sunDir) {
       u.uSunView.value.copy(params.sunDir).transformDirection(camera.matrixWorldInverse).normalize();
       u.uSunVis.value = params.sunVis ?? 0;
+      if (params.sunUv) u.uSunUv.value.set(params.sunUv[0], params.sunUv[1]);
       if (params.sunTint) u.uSunTint.value.copy(params.sunTint);
     } else {
       u.uSunVis.value = 0;

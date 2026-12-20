@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { terrainHeight, WATER_LEVEL } from './terrain.js';
+import { terrainHeight, WATER_LEVEL, inWaterZone } from './terrain.js';
 
 /* =====================================================================
    第一人称角色控制：行走 / 奔跑 / 蹲 / 趴 / 跳跃 / 翻越
@@ -63,6 +63,8 @@ export class Player {
     this.waterDepth = 0;
     this.wade = 0;
     this.running = false;
+    this.stepLag = 0;      // 台阶/石头的镜头抬升缓冲（避免瞬移感）
+    this.lean = 0;         // 探头幅度 -1 左 / +1 右
   }
 
   get height() { return this.curHeight; }
@@ -295,6 +297,7 @@ export class Player {
     } else {
       // 水平移动 + 碰撞
       const prevX = this.pos.x, prevZ = this.pos.z;
+      const prevY = this.pos.y;
       this.pos.x += this.vel.x * dt;
       this.pos.z += this.vel.z * dt;
       this.resolveCollisions();
@@ -314,17 +317,30 @@ export class Player {
       } else if (this.pos.y > gh + 0.08) {
         this.grounded = false;
       }
+      // 地下空间：头顶不许穿出天花板
+      const room = this.world.roomAt(this.pos.x, this.pos.z, this.pos.y);
+      if (room && this.pos.y + this.curHeight > room.ceil) {
+        this.pos.y = room.ceil - this.curHeight;
+        if (this.vy > 0) this.vy = 0;
+      }
+      // 踩上石头/台阶时让镜头平滑抬升（原来是一帧直接跳上去，像瞬移）
+      const rise = this.grounded ? this.pos.y - prevY : 0;
+      if (rise > 0.03 && rise < 1.2) this.stepLag = Math.min(0.6, this.stepLag + rise);
       // 防止掉出世界
       this.pos.x = Math.max(-126, Math.min(126, this.pos.x));
       this.pos.z = Math.max(-126, Math.min(126, this.pos.z));
     }
+    this.stepLag *= Math.max(0, 1 - dt * 12);
 
     // ---- 水：只允许涉水行走（深水是墙，不游泳、不浮起） ----
-    const groundY = terrainHeight(this.pos.x, this.pos.z);
-    const depth = WATER_LEVEL - groundY;
+    // 地下空间（地堡）低于水面也不能算涉水
+    const inRoom = !!this.world.roomAt(this.pos.x, this.pos.z, this.pos.y);
+    const groundY = inRoom ? this.pos.y : terrainHeight(this.pos.x, this.pos.z);
+    const wet = !inRoom && inWaterZone(this.pos.x, this.pos.z);
+    const depth = wet ? WATER_LEVEL - groundY : -1;
     this.waterDepth = depth;
     this.swimming = false;
-    if (depth > 0.12 && this.pos.y < WATER_LEVEL + 0.05) {
+    if (wet && depth > 0.12 && this.pos.y < WATER_LEVEL + 0.05) {
       // 超过可涉水深度：把这一步的位移退回（相当于踩到深水边界被挡住）
       if (depth > P.wadeMaxDepth) {
         this.pos.x = this._prevX ?? this.pos.x;
@@ -334,7 +350,7 @@ export class Player {
         if (this.pos.y < g2) { this.pos.y = g2; this.vy = 0; this.grounded = true; }
       }
     }
-    const depth2 = WATER_LEVEL - terrainHeight(this.pos.x, this.pos.z);
+    const depth2 = (this.world.roomAt(this.pos.x, this.pos.z, this.pos.y) || !inWaterZone(this.pos.x, this.pos.z)) ? -1 : WATER_LEVEL - terrainHeight(this.pos.x, this.pos.z);
     this.waterDepth = depth2;
     this.inWater = depth2 > 0.12 && this.pos.y < WATER_LEVEL + 0.02;
     this.wade = this.inWater ? Math.min(1, depth2 / 0.9) : 0;
@@ -362,6 +378,26 @@ export class Player {
     this.landDip *= Math.max(0, 1 - dt * 7);
     const roll = bobX * 0.35 + (this.stance === STANCE.PRONE ? 0 : 0);
 
+    // ---- 探头（Q 左 / E 右）----
+    const wantLean = this.stance === STANCE.PRONE ? 0 : (input.lean || 0);
+    this.lean += (wantLean - this.lean) * Math.min(1, dt * 11);
+    // 靠墙时探头幅度自动收小，脑袋不会穿进墙里
+    let leanRoom = 1;
+    if (Math.abs(this.lean) > 0.01) {
+      const sgn = Math.sign(this.lean);
+      const rx0 = Math.cos(this.yaw), rz0 = -Math.sin(this.yaw);
+      const tx = this.pos.x + rx0 * sgn * 0.36, tz = this.pos.z + rz0 * sgn * 0.36;
+      const cy = this.pos.y + this.eyeH;
+      for (const c of this.world.colliders) {
+        if (cy < c.minY || cy > c.maxY) continue;
+        const dx = tx - c.cx, dz = tz - c.cz;
+        const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+        const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+        if (Math.abs(lx) < c.hx + 0.22 && Math.abs(lz) < c.hz + 0.22) { leanRoom = 0; break; }
+      }
+    }
+    const leanAmt = this.lean * leanRoom;
+
     // 脚步声
     if (moving) {
       this.footstep += dt * speed * 0.72;
@@ -372,9 +408,14 @@ export class Player {
     }
 
     // ---- 应用相机 ----
-    const camY = this.pos.y + this.eyeH + bobY + this.landDip;
-    this.camera.position.set(this.pos.x + bobX * 0.30, camY, this.pos.z);
-    this.camera.rotation.set(this.pitch, this.yaw, roll, 'YXZ');
+    const camY = this.pos.y + this.eyeH + bobY + this.landDip - this.stepLag;
+    const rcx = Math.cos(this.yaw), rcz = -Math.sin(this.yaw);
+    this.camera.position.set(
+      this.pos.x + bobX * 0.30 + rcx * leanAmt * 0.34,
+      camY + Math.abs(leanAmt) * 0.02,
+      this.pos.z + rcz * leanAmt * 0.34,
+    );
+    this.camera.rotation.set(this.pitch, this.yaw, roll - leanAmt * 0.12, 'YXZ');
   }
 }
 

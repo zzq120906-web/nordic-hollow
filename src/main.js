@@ -290,7 +290,7 @@ window.addEventListener('resize', () => { resize(); });
 
 /* ---------------- 输入 ---------------- */
 const input = {
-  forward: 0, right: 0, run: false, jump: false,
+  forward: 0, right: 0, run: false, jump: false, lean: 0,
   look: { dx: 0, dy: 0 },
   touchMove: { x: 0, y: 0 },
   usingTouch: false,
@@ -307,8 +307,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { input.jump = true; e.preventDefault(); }
   if (e.code === 'KeyC' || e.code === 'ControlLeft') player && player.toggleCrouch();
   if (e.code === 'KeyZ') player && player.toggleProne();
-  if (e.code === 'KeyQ') cycleWeather();
-  if (e.code === 'KeyE') cycleQuality();
+  if (e.code === 'KeyT') cycleWeather();
+  if (e.code === 'KeyG') cycleQuality();
   if (e.code === 'KeyR') { if (player) { player.pos.set(world.spawn.x, terrainHeight(world.spawn.x, world.spawn.z) + 0.2, world.spawn.z); player.vel.set(0, 0, 0); player.vy = 0; player.yaw = world.spawnYaw; } }
 });
 window.addEventListener('keyup', (e) => { keys.delete(e.code); });
@@ -319,6 +319,8 @@ function readKeys() {
   input.forward = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
   input.right = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
   input.run = k.has('ShiftLeft') || k.has('ShiftRight');
+  // Q 左探头 / E 右探头（长按持续，松开回正）
+  input.lean = (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0);
   if (input.usingTouch) {
     input.forward = -input.touchMove.y;
     input.right = input.touchMove.x;
@@ -486,18 +488,33 @@ function applyDrawDistance(pctRaw) {
   if (window.__game) window.__game.drawDist = state.drawDist;
 }
 
-/* 天气自动变化：每 150~210 s 平滑过渡到下一个天气 */
+/* 天气自动变化：完全随机 —— 随机间隔（45~260 s）+ 随机天气（带权重、不立刻重复） */
+const WEATHER_WEIGHT = { clear: 0.34, overcast: 0.30, fog: 0.18, rain: 0.18 };
+function pickRandomWeather() {
+  const cur = sky && sky.current;
+  const pool = WEATHER_ORDER.filter((n) => n !== cur);
+  let total = 0;
+  for (const n of pool) total += WEATHER_WEIGHT[n] || 0.2;
+  let r = Math.random() * total;
+  for (const n of pool) {
+    r -= WEATHER_WEIGHT[n] || 0.2;
+    if (r <= 0) return n;
+  }
+  return pool[0];
+}
+function nextWeatherDelay() {
+  // 指数偏置：多数时候 1~2 分钟一变，偶尔来一次很长的晴天
+  return 45 + Math.pow(Math.random(), 0.75) * 215;
+}
 function tickAutoWeather(dt) {
   if (!state.autoWeather || !sky || state.paused) return;
   if (!state.weatherTimer) state.weatherTimer = 0;
   state.weatherTimer += dt;
-  state.weatherNext = state.weatherNext || (150 + Math.random() * 60);
+  if (!state.weatherNext) state.weatherNext = nextWeatherDelay();
   if (state.weatherTimer < state.weatherNext) return;
   state.weatherTimer = 0;
-  state.weatherNext = 150 + Math.random() * 60;
-  const pool = WEATHER_ORDER.filter((n) => n !== sky.current);
-  const next = pool[Math.floor(Math.random() * pool.length)];
-  setWeather(next);
+  state.weatherNext = nextWeatherDelay();
+  setWeather(pickRandomWeather());
 }
 function cycleQuality() {
   const order = ['low', 'medium', 'high', 'ultra'];
@@ -612,19 +629,51 @@ function applyJitter() {
 
 /* ---------------- 太阳可见度（决定光晕强弱） ---------------- */
 const _svTmp = new THREE.Vector3();
+const _sunP = new THREE.Vector3();
 function sunVisibility(dir) {
   if (!sky || !dir) return 0;
   const strength = Math.min(1, Math.max(0, (sky.state.sunIntensity - 1.0) / 2.6));
   if (strength <= 0.001) return 0;
+  if (dir.y < 0.01) return 0;
   const base = camera.position;
+  const limit = 150;
   let vis = 1;
-  for (let i = 1; i <= 26; i++) {
-    const t = i * 4.5;
+  for (let i = 1; i <= 40; i++) {
+    const t = i * (limit / 40);
     _svTmp.copy(base).addScaledVector(dir, t);
     if (_svTmp.y > 30) break;                      // 已经高过所有地形
-    if (_svTmp.x < -WORLD_SIZE * 0.5 || _svTmp.x > WORLD_SIZE * 0.5) break;
-    if (_svTmp.z < -WORLD_SIZE * 0.5 || _svTmp.z > WORLD_SIZE * 0.5) break;
+    if (Math.abs(_svTmp.x) > WORLD_SIZE * 0.5 || Math.abs(_svTmp.z) > WORLD_SIZE * 0.5) break;
     if (terrainHeight(_svTmp.x, _svTmp.z) > _svTmp.y - 0.05) { vis = 0; break; }
+  }
+  // 建筑与树冠遮挡：沿太阳方向用实体碰撞盒做粗遮挡（原来只查地形，所以站在屋檐下也有大光晕）
+  if (vis > 0 && world && world.colliders) {
+    for (const c of world.colliders) {
+      if (c.maxY - base.y < 0.5) continue;
+      // 光线与 AABB 的 slab 相交
+      const dx = dir.x, dy = dir.y, dz = dir.z;
+      let t0 = 0.2, t1 = 120;
+      const hit = (o, d, lo, hi) => {
+        if (Math.abs(d) < 1e-5) return o >= lo && o <= hi ? [t0, t1] : null;
+        let a = (lo - o) / d, b = (hi - o) / d;
+        if (a > b) { const tt = a; a = b; b = tt; }
+        return [Math.max(t0, a), Math.min(t1, b)];
+      };
+      const ax = Math.cos(c.yaw), az = Math.sin(c.yaw);
+      const hx = Math.abs(ax * c.hx) + Math.abs(az * c.hz);
+      const hz = Math.abs(az * c.hx) + Math.abs(ax * c.hz);
+      let seg = hit(base.x, dx, c.cx - hx, c.cx + hx);
+      if (!seg) continue;
+      t0 = seg[0]; t1 = seg[1];
+      if (t1 <= t0) continue;
+      seg = hit(base.z, dz, c.cz - hz, c.cz + hz);
+      if (!seg) continue;
+      t0 = seg[0]; t1 = seg[1];
+      if (t1 <= t0) continue;
+      seg = hit(base.y, dy, c.minY, c.maxY);
+      if (!seg) continue;
+      t0 = Math.max(t0, seg[0]); t1 = Math.min(t1, seg[1]);
+      if (t1 > t0) { vis = 0; break; }
+    }
   }
   return vis * strength;
 }
@@ -654,6 +703,15 @@ function renderFrame(dt) {
   }
   if (rain) rain.update(dt, camera.position, sky.rainAmount * 0.9, sky.wind);
 
+  const sunVis = sunVisibility(sky.sunDirection);
+  // 太阳在屏幕上的位置（光晕必须严格贴住天空里那颗太阳，否则会出现"双太阳"）
+  let sunUv = [0.5, 0.5];
+  {
+    camera.updateMatrixWorld();
+    _sunP.copy(camera.position).addScaledVector(sky.sunDirection, 500).project(camera);
+    sunUv = [_sunP.x * 0.5 + 0.5, _sunP.y * 0.5 + 0.5];
+    if (_sunP.z > 1) sunUv = [-9, -9];
+  }
   post.render(scene, camera, {
     dt,
     taa: state.quality.taa,
@@ -668,7 +726,8 @@ function renderFrame(dt) {
     aoDebug: window.__aoDebug === true,
     under: state.under,
     sunDir: sky.sunDirection,
-    sunVis: sunVisibility(sky.sunDirection),
+    sunVis,
+    sunUv,
     sunTint: sky.uniforms.uSunColor.value,
   });
 }

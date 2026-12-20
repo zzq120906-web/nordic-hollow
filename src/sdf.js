@@ -382,7 +382,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
           float nA = tn_fbm(vWPos.xz * 0.72 + 7.0);
           float nB = tn_fbm(vWPos.xz * 0.72 + 31.0);
           float kd = smoothstep(7.0, 42.0, dist);
-          N = normalize(N + vec3((nA - 0.5) * 0.26, 0.0, (nB - 0.5) * 0.26) * kd);
+          N = normalize(N + vec3((nA - 0.5) * 0.42, 0.0, (nB - 0.5) * 0.42) * kd);
         }
 
         float ndv = max(dot(N, V), 0.0);
@@ -407,17 +407,19 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
           reflCol = mix(reflCol, skyDim, 0.22);
           float f = 1.0 - exp(-pow(uFogDensity * th * 1.35, 2.0));
           reflCol = mix(reflCol, uFogColor * 0.72, clamp(f * 0.55, 0.0, 0.42));
+          // 掠射角下远处命中/未命中的边界会沿体素格切出一条硬线：按命中距离软过渡到天空
+          reflCol = mix(skyDim, reflCol, smoothstep(80.0, 26.0, th));
         } else {
           reflCol = skyDim;
         }
         // 高光软压缩：低亮度基本不动，亮天空/亮雪反射被压到肩部，避免出现一条亮色分界带
         {
           float rl = dot(reflCol, vec3(0.299, 0.587, 0.114));
-          float knee = rl / (1.0 + rl * 0.85);
+          float knee = rl / (1.0 + rl * 1.55);
           reflCol *= rl > 1e-4 ? knee / rl : 1.0;
         }
         // 反差收拢：把"亮雪反射"与"暗林反射"都往水体中灰blue拉，消除水面上的亮色分界带
-        reflCol = mix(reflCol, vec3(0.098, 0.116, 0.138), 0.55);
+        reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.32);
 
         // 折射：按水深估算水底颜色（避免体素代理造成的色带）
         float dn = clamp(depth, 0.0, 6.0);
@@ -427,7 +429,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         vec3 bedCol = mix(bedMud, bedRock, bedMix) * (0.55 + 0.75 * max(uSunDir.y, 0.0));
         // 水体吸收：红光吸收最强，深处偏青蓝
         vec3 absorb = exp(-vec3(0.55, 0.20, 0.14) * depth * 1.15);
-        vec3 deepC = vec3(0.030, 0.048, 0.055);
+        vec3 deepC = vec3(0.036, 0.056, 0.063);
         vec3 waterCol = mix(deepC, bedCol * absorb, clamp(exp(-depth * 0.75), 0.0, 1.0));
         waterCol = mix(waterCol, deepC, clamp(dn * 0.16, 0.0, 0.72));
         // 水体自身的天空散射（否则整片水会黑成"洞"）
@@ -440,9 +442,9 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         // 浅水反射弱化：岸边水浅、直接看得到泥底，镜面感本来就弱
         float shallowK = smoothstep(0.02, 0.62, depth);
         F *= shallowK;
-        vec3 col = mix(waterCol, reflCol, clamp(F * 0.78, 0.0, 0.36)) + sunSpec * F * 0.8;
+        vec3 col = mix(waterCol, reflCol, clamp(F * 1.18, 0.0, 0.74)) + sunSpec * F * 0.8;
         // 始终保留一点水体本色，掠射角的天空反射不会切成一条亮带
-        col = mix(col, waterCol, 0.20);
+        col = mix(col, waterCol, 0.28);
 
         // 浅滩：靠近岸线时把水色混向"湿泥"，让水陆交界是一条渐变的湿痕
         float shallow = 1.0 - smoothstep(0.0, 0.85, depth);
@@ -458,7 +460,8 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
 
         // 水深不足就完全不出水面：低洼旱地不再被水面平面覆盖。
         // 淡入区间拉长，让水/岸的交界是一条湿痕而不是硬切的分界线
-        float alpha = smoothstep(0.12, 0.62, depth) * (0.92 + 0.08 * smoothstep(0.4, 1.6, depth));
+        float depN = depth + (tn_fbm(vWPos.xz * 0.85) - 0.5) * 0.14;
+        float alpha = smoothstep(0.10, 0.70, depN) * (0.92 + 0.08 * smoothstep(0.4, 1.6, depth));
         // 水域遮罩：只有水塘/沼地范围出水
         float mK = 0.0;
         mK = max(mK, 1.0 - smoothstep(uMaskA.z * 0.80, uMaskA.z, length(vWPos.xz - uMaskA.xy)));

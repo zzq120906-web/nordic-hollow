@@ -41,12 +41,93 @@ export function creekX(z) {
 
 /** 水池中心 */
 export const POND = { x: 43, z: 31, r: 15.5 };
+// 真正会积水的范围（与水面 shader 的 uMaskA/uMaskB 保持一致）：
+// 其它任何低于 WATER_LEVEL 的地方（地堡基坑、地下走廊等）都是干的，不能算涉水。
+export const WET_ZONES = [{ x: 43, z: 31, r: 17.5 }, { x: 57, z: -53, r: 13.0 }];
+export function inWaterZone(x, z) {
+  for (const w of WET_ZONES) if (Math.hypot(x - w.x, z - w.z) < w.r) return true;
+  return false;
+}
 
 /** 古墓土丘中心 */
 export const BARROW = { x: 57, z: -53, r: 10.5 };
 
-/** 地面高度（米） */
-export function terrainHeight(x, z) {  // 大尺度丘陵
+/** 地堡（含下沉基坑 + 入口坡道沟）位置与朝向，terrain 与 world 共用 */
+export const BUNKER = {
+  x: 54, z: -47, rot: -0.86,
+  hx: 3.25,            // 基坑半宽（局部 x）
+  z0: 7.3, z1: 15.4,   // 基坑局部 z 范围
+  depth: 3.45,         // 开挖深度
+  rampX0: -3.35, rampX1: -0.75, rampEnd: 25.0,   // 入口坡道沟
+};
+
+/** 地面高度（米）：地形本体 + 地堡基坑开挖 */
+export function terrainHeight(x, z) {
+  let h = terrainBase(x, z);
+  const c = Math.cos(BUNKER.rot), s = Math.sin(BUNKER.rot);
+  const dx = x - BUNKER.x, dz = z - BUNKER.z;
+  const lx = dx * c - dz * s;
+  const lz = dx * s + dz * c;
+  const bi = bunkerInfo();
+
+  // 主基坑：平底
+  if (Math.abs(lx) < BUNKER.hx + 1.0 && lz > BUNKER.z0 - 1.6 && lz < BUNKER.z1 + 0.4) {
+    const kx = 1 - sstep(BUNKER.hx, BUNKER.hx + 0.9, Math.abs(lx));
+    const kz = sstep(BUNKER.z0 - 1.05, BUNKER.z0 - 0.7, lz) * (1 - sstep(BUNKER.z1 - 0.1, BUNKER.z1 + 0.4, lz));
+    const k = kx * kz;
+    if (k > 0.001) h = h * (1 - k) + bi.floor * k;
+  }
+  // 入口坡道沟：从地面缓坡下到坑底
+  if (lx > BUNKER.rampX0 - 0.9 && lx < BUNKER.rampX1 + 0.9 && lz > BUNKER.z1 - 1.2 && lz < BUNKER.rampEnd + 1.2) {
+    const t = sstep(BUNKER.z1 - 0.6, BUNKER.rampEnd, lz);
+    const target = bi.floor + (bi.out - bi.floor) * t;
+    const mid = (BUNKER.rampX0 + BUNKER.rampX1) / 2;
+    const kx = 1 - sstep((BUNKER.rampX1 - BUNKER.rampX0) / 2, (BUNKER.rampX1 - BUNKER.rampX0) / 2 + 0.8, Math.abs(lx - mid));
+    const kt = 1 - sstep(BUNKER.rampEnd - 1.4, BUNKER.rampEnd, lz);
+    const k = kx * kt;
+    if (k > 0.001) h = h * (1 - k) + Math.min(h, target) * k;
+  }
+  return h;
+}
+
+/** 未开挖的原始地面高度（用于把墙顶拉到地表） */
+export function terrainNatural(x, z) { return terrainBase(x, z); }
+
+/** 坡道处地表标高（world 用来摆侧墙） */
+export function bunkerRampY(lz) {
+  const bi = bunkerInfo();
+  const t = sstep(BUNKER.z1 - 0.6, BUNKER.rampEnd, lz);
+  return bi.floor + (bi.out - bi.floor) * t;
+}
+
+/** 基坑底 / 坡道外端地面标高 —— 取基坑范围地形最高点下挖，保证整坑平整，只算一次 */
+let _bInfo = null;
+export function bunkerInfo() {
+  if (_bInfo) return _bInfo;
+  const c = Math.cos(BUNKER.rot), s = Math.sin(BUNKER.rot);
+  const toW = (lx, lz) => [BUNKER.x + lx * c + lz * s, BUNKER.z - lx * s + lz * c];
+  let m = -1e9;
+  for (let i = 0; i <= 4; i++) {
+    for (let j = 0; j <= 4; j++) {
+      const lx = -BUNKER.hx + (i / 4) * BUNKER.hx * 2;
+      const lz = BUNKER.z0 - 0.4 + (j / 4) * (BUNKER.z1 - BUNKER.z0 + 0.5);
+      const [wx, wz] = toW(lx, lz);
+      const hh = terrainBase(wx, wz);
+      if (hh > m) m = hh;
+    }
+  }
+  // 坡道外端：取中线两点的自然地面
+  let out = 0;
+  const mid = (BUNKER.rampX0 + BUNKER.rampX1) / 2;
+  for (const lz of [BUNKER.rampEnd - 3.0, BUNKER.rampEnd]) {
+    const [wx, wz] = toW(mid, lz);
+    out += terrainBase(wx, wz) / 2;
+  }
+  _bInfo = { floor: m - BUNKER.depth, out: Math.max(m - BUNKER.depth + 0.6, out + 0.1) };
+  return _bInfo;
+}
+
+function terrainBase(x, z) {  // 大尺度丘陵
   let h = 7.9 * pfbm(x * 0.0125 + 13.7, z * 0.0125 - 4.2, 4, 4096, 0.5);
   h += 2.35 * pfbm(x * 0.041 - 7.1, z * 0.041 + 2.9, 3, 4096, 0.5);
   h += 0.5 * pfbm(x * 0.155 + 3.3, z * 0.155 - 8.8, 2, 4096, 0.5);
