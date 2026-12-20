@@ -57,6 +57,14 @@ export class PostFX {
       depthBuffer: false,
       stencilBuffer: false,
     });
+    // AO 降噪用：可分离高斯两趟（否则 14 个抖动采样会在墙面/地面留下细密噪点）
+    this.aoTmp = new THREE.WebGLRenderTarget(2, 2, {
+      type: THREE.UnsignedByteType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+      stencilBuffer: false,
+    });
 
     // --- 材质 ---
     this.taaMat = new THREE.ShaderMaterial({
@@ -212,9 +220,12 @@ export class PostFX {
         tSrc: { value: null }, tBloom: { value: null }, tBloom2: { value: null },
         tAO: { value: null }, uAO: { value: 1.0 }, uAODebug: { value: 0.0 }, uAOTexel: { value: new THREE.Vector2(1, 1) },
         uExposure: { value: 1.0 }, uBloom: { value: 0.30 }, uVignette: { value: 0.28 },
-        uGrain: { value: 0.022 }, uTime: { value: 0 }, uSat: { value: 1.02 },
+        uGrain: { value: 0.005 }, uTime: { value: 0 }, uSat: { value: 1.02 },
         uUnder: { value: 0.0 }, uUnderColor: { value: new THREE.Color(0.045, 0.135, 0.125) },
         uRes: { value: new THREE.Vector2(1, 1) },
+        uSunView: { value: new THREE.Vector3(0, 0, -1) },
+        uSunVis: { value: 0 },
+        uSunTint: { value: new THREE.Color(1.0, 0.95, 0.86) },
       },
       vertexShader: VERT,
       fragmentShader: /* glsl */`
@@ -223,7 +234,15 @@ export class PostFX {
         uniform vec3 uUnderColor;
         uniform vec2 uAOTexel;
         uniform vec2 uRes;
+        uniform vec3 uSunView;        // 太阳方向（视图空间，已归一化）
+        uniform float uSunVis;        // 太阳可见度（被地形/建筑挡住时衰减）
+        uniform vec3 uSunTint;
         varying vec2 vUv;
+
+        // 与天空一致的正切空间射线方向（fov 用固定值近似，只用于光晕定位）
+        vec3 viewRay(vec2 uv, float aspect, float tanHalf){
+          return normalize(vec3((uv.x * 2.0 - 1.0) * aspect * tanHalf, uv.y * 2.0 - 1.0, -1.0));
+        }
 
         vec3 aces(vec3 x){
           const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
@@ -251,6 +270,24 @@ export class PostFX {
 
           vec3 bl = texture2D(tBloom, uv).rgb * 0.6 + texture2D(tBloom2, uv).rgb * 0.9;
           col += bl * uBloom;
+
+          // 太阳光晕 / 眩光（看向太阳时出现，抬头离开就消失）
+          {
+            float aspect = uRes.x / max(uRes.y, 1.0);
+            vec3 rd = viewRay(uv, aspect, 0.72);
+            vec3 sd = normalize(uSunView);
+            float d = max(dot(rd, sd), 0.0);
+            float core = pow(d, 6000.0) * 2.2;           // 太阳本体
+            float glow = pow(d, 420.0) * 0.42;           // 紧贴太阳的一圈眩光
+            float wide = pow(d, 60.0) * 0.10;            // 大范围大气散射（很淡）
+            float streak = pow(d, 2000.0) * 0.30;
+            float amt = uSunVis * (core + glow + wide + streak);
+            // 极轻的环形鬼影，避免"贴纸感"
+            vec2 sunUv = vec2(0.5) + sd.xy / max(-sd.z, 0.08) * 0.5 / 0.72;
+            vec2 gd = uv - sunUv;
+            float ghost = exp(-dot(gd, gd) * 90.0) * uSunVis * 0.06;
+            col += uSunTint * amt + vec3(0.55, 0.72, 1.0) * ghost;
+          }
 
           col *= uExposure;
           col = aces(col);
@@ -299,6 +336,7 @@ export class PostFX {
     this.accum.forEach((t) => t.setSize(w, h));
     const aw = Math.max(1, Math.floor(w / 2)), ah = Math.max(1, Math.floor(h / 2));
     this.aoRT.setSize(aw, ah);
+    this.aoTmp.setSize(aw, ah);
     this.aoMat.uniforms.uTexel.value.set(1 / aw, 1 / ah);
     this.finalMat.uniforms.uAOTexel.value.set(1 / aw, 1 / ah);
     const bw = Math.max(1, Math.floor(w / 2)), bh = Math.max(1, Math.floor(h / 2));
@@ -349,6 +387,15 @@ export class PostFX {
       a.uProjScale.value = 0.5 * this.height * camera.projectionMatrix.elements[5];
       a.uStrength.value = params.aoStrength ?? 1.15;
       this.blit(this.aoMat, this.aoRT);
+      // 两趟可分离模糊降噪
+      const aoT = new THREE.Vector2(1 / this.aoRT.width, 1 / this.aoRT.height);
+      this.blurMat.uniforms.uTexel.value.copy(aoT);
+      this.blurMat.uniforms.tSrc.value = this.aoRT.texture;
+      this.blurMat.uniforms.uDir.value.set(1, 0);
+      this.blit(this.blurMat, this.aoTmp);
+      this.blurMat.uniforms.tSrc.value = this.aoTmp.texture;
+      this.blurMat.uniforms.uDir.value.set(0, 1);
+      this.blit(this.blurMat, this.aoRT);
       aoTex = this.aoRT.texture;
     }
 
@@ -384,8 +431,15 @@ export class PostFX {
     u.uExposure.value = params.exposure ?? 1.0;
     u.uBloom.value = params.bloom ?? 0.3;
     u.uVignette.value = params.vignette ?? 0.28;
-    u.uGrain.value = params.grain ?? 0.022;
+    u.uGrain.value = params.grain ?? 0.005;
     u.uUnder.value = params.under ?? 0.0;
+    if (params.sunDir) {
+      u.uSunView.value.copy(params.sunDir).transformDirection(camera.matrixWorldInverse).normalize();
+      u.uSunVis.value = params.sunVis ?? 0;
+      if (params.sunTint) u.uSunTint.value.copy(params.sunTint);
+    } else {
+      u.uSunVis.value = 0;
+    }
     u.uTime.value += params.dt ?? 0.016;
     this.blit(this.finalMat, null);
 

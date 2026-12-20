@@ -163,7 +163,7 @@ export function surfaceWeights(x, z) {
 
   // 泥：低洼、平缓、噪声斑块
   const lowWet = 1 - sstep(0.10, 1.55, h - WATER_LEVEL);
-  let mud = (0.05 + 0.95 * sstep(0.52, 0.74, pfbm(x * 0.048 + 3, z * 0.048 - 2, 4, 4096) * 0.5 + 0.5))
+  let mud = (0.05 + 0.95 * sstep(0.60, 0.84, pfbm(x * 0.048 + 3, z * 0.048 - 2, 4, 4096) * 0.5 + 0.5))
     * (1 - sstep(0.16, 0.55, slope));
   mud = Math.max(mud * 0.85, lowWet * 0.9);
   const roadW = 1 - sstep(1.5, 3.4, dRoad);
@@ -375,12 +375,12 @@ export function createTerrainMaterial(maskTex) {
           wts = vec4(mud, grass, rock, snow);
 
           // 潮湿：靠近水面/水坑的位置变光滑，局部积水
-          float wet = smoothstep(1.15, 0.05, vWPos.y - uWaterY) * uWetness;
+          float wet = smoothstep(1.60, 0.05, vWPos.y - uWaterY) * uWetness;
           float puddle = smoothstep(0.62, 0.78, tn_fbm(wxz * 0.42 + 3.1) * 0.8 + 0.1)
                        * smoothstep(0.9, 0.25, vWPos.y - uWaterY) * uWetness;
           wet = max(wet, puddle * 0.85);
-          albedo.rgb *= mix(1.0, 0.72, wet * 0.8);
-          rough = mix(rough, 0.62, clamp(wet, 0.0, 1.0));
+          albedo.rgb *= mix(1.0, 0.70, wet * 0.85);
+          rough = mix(rough, 0.72, clamp(wet, 0.0, 1.0));
           return vec4(albedo.rgb, clamp(wet, 0.0, 1.0));
         }`)
       .replace('#include <map_fragment>', `
@@ -405,7 +405,9 @@ export function createTerrainMaterial(maskTex) {
           vec3 geoN = normalize(vWNrm);
           vec3 T = normalize(vec3(1.0, 0.0, 0.0) - geoN * geoN.x + vec3(0.0001));
           vec3 B = normalize(cross(geoN, T));
-          vec3 wn = normalize(geoN + (T * tN.x + B * tN.y) * 0.85 * uDetailN);
+          // 远处高频细节法线会在像素间剧烈跳变 => 屏幕颗粒闪烁，按距离淡出
+          float dNfade = 1.0 - smoothstep(14.0, 62.0, length(vViewPosition));
+          vec3 wn = normalize(geoN + (T * tN.x + B * tN.y) * 0.85 * uDetailN * dNfade);
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
         }`)
       .replace('#include <dithering_fragment>', `

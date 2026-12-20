@@ -107,6 +107,12 @@
       <button data-weather="fog">浓雾</button>
       <button data-weather="rain">小雨</button>
     </div>
+    <label class="s-check"><input type="checkbox" id="chk-auto-weather" checked /> 天气自动变化（约 3 分钟一轮）</label>
+  </div>
+  <div class="s-group">
+    <label>渲染距离 <span id="drawdist-val">100%</span></label>
+    <div class="s-range"><input type="range" id="rng-drawdist" min="60" max="130" step="5" value="100" /></div>
+    <p class="s-note">同时影响雾的浓度、植被与阴影范围；数值越低帧率越高。</p>
   </div>
   <div class="s-group">
     <label>画质档位</label>
@@ -146,7 +152,7 @@
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
     var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=528face3';
+    var APP = './src/app.min.js?v=9fe77880';
     var TOTAL_FALLBACK = 655316;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
@@ -193,7 +199,7 @@
     }, 100000);
   })();
 </script>
-<script type="module" src="./src/app.min.js?v=528face3"
+<script type="module" src="./src/app.min.js?v=9fe77880"
         onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>

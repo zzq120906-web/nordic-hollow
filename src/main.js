@@ -41,6 +41,11 @@ const state = {
   frameTimes: [],
   time: 0,
   under: 0,
+  drawDist: 1,
+  drawDistBase: 0,
+  autoWeather: true,
+  weatherTimer: 0,
+  weatherNext: 170,
 };
 
 /* ---------------- 渲染器 ---------------- */
@@ -62,6 +67,7 @@ renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 900);
+state.drawDistBase = 900;
 
 let sky, terrain, sdfScene, world, player, post, rain, dust, heightTex;
 
@@ -454,6 +460,34 @@ function setWeather(name) {
   document.querySelectorAll('[data-weather]').forEach((b) => b.classList.toggle('on', b.dataset.weather === name));
   if (sky && $('weather-tag')) $('weather-tag').textContent = sky.weatherLabel;
 }
+
+/* 渲染距离：同时缩放远裁面、雾浓度与阳光阴影覆盖范围 */
+function applyDrawDistance(pctRaw) {
+  const pct = Math.min(130, Math.max(60, Number(pctRaw) || 100));
+  state.drawDist = pct / 100;
+  const lbl = $('drawdist-val');
+  if (lbl) lbl.textContent = pct + '%';
+  if (state.drawDistBase && camera) {
+    camera.far = state.drawDistBase * state.drawDist;
+    camera.updateProjectionMatrix();
+  }
+  if (sky && sky.sun) sky.sun.shadow.camera.far = 240 * state.drawDist;
+  if (window.__game) window.__game.drawDist = state.drawDist;
+}
+
+/* 天气自动变化：每 150~210 s 平滑过渡到下一个天气 */
+function tickAutoWeather(dt) {
+  if (!state.autoWeather || !sky || state.paused) return;
+  if (!state.weatherTimer) state.weatherTimer = 0;
+  state.weatherTimer += dt;
+  state.weatherNext = state.weatherNext || (150 + Math.random() * 60);
+  if (state.weatherTimer < state.weatherNext) return;
+  state.weatherTimer = 0;
+  state.weatherNext = 150 + Math.random() * 60;
+  const pool = WEATHER_ORDER.filter((n) => n !== sky.current);
+  const next = pool[Math.floor(Math.random() * pool.length)];
+  setWeather(next);
+}
 function cycleQuality() {
   const order = ['low', 'medium', 'high', 'ultra'];
   const i = order.indexOf(state.tier);
@@ -461,16 +495,24 @@ function cycleQuality() {
 }
 function setQuality(tier) {
   if (!TIERS[tier] || tier === state.tier) return;
+  const next = TIERS[tier];
   store.set('nr.tier', tier);
   // 立刻给出反馈（设置面板高亮 + HUD 标签），随后重建植被与光追体素
   state.tier = tier;
+  state.quality = { ...next };
   syncTierUI();
+  // 能即时生效的先立刻生效，用户不必等页面重载就能看见变化
+  try {
+    const pr = Math.min(window.devicePixelRatio || 1, next.pixelRatio);
+    if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); resize(); }
+    if (sky && sky.sun) sky.sun.shadow.mapSize.set(next.shadowSize, next.shadowSize);
+  } catch (e) {}
   const note = $('perf-note');
-  if (note) { note.textContent = '正在切换到「' + TIERS[tier].label + '」画质，页面将重新加载…'; note.classList.add('show'); }
+  if (note) { note.textContent = '已切到「' + next.label + '」画质，正在重建植被与光线追踪体素…'; note.classList.add('show'); }
   // 显式把 tier 写进 URL（init 会再把它清掉并落到 localStorage），避免被旧参数压回原档
   const qp = new URLSearchParams(location.search);
   qp.set('tier', tier);
-  setTimeout(() => { location.replace(location.pathname + '?' + qp.toString()); }, 220);
+  setTimeout(() => { location.replace(location.pathname + '?' + qp.toString()); }, 260);
 }
 
 /* 档位 UI 同步：设置面板高亮 + HUD 标签（必须在 init 拿到真实档位之后调用一次） */
@@ -550,11 +592,36 @@ function applyJitter() {
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
+/* ---------------- 太阳可见度（决定光晕强弱） ---------------- */
+const _svTmp = new THREE.Vector3();
+function sunVisibility(dir) {
+  if (!sky || !dir) return 0;
+  const strength = Math.min(1, Math.max(0, (sky.state.sunIntensity - 1.0) / 2.6));
+  if (strength <= 0.001) return 0;
+  const base = camera.position;
+  let vis = 1;
+  for (let i = 1; i <= 26; i++) {
+    const t = i * 4.5;
+    _svTmp.copy(base).addScaledVector(dir, t);
+    if (_svTmp.y > 30) break;                      // 已经高过所有地形
+    if (_svTmp.x < -WORLD_SIZE * 0.5 || _svTmp.x > WORLD_SIZE * 0.5) break;
+    if (_svTmp.z < -WORLD_SIZE * 0.5 || _svTmp.z > WORLD_SIZE * 0.5) break;
+    if (terrainHeight(_svTmp.x, _svTmp.z) > _svTmp.y - 0.05) { vis = 0; break; }
+  }
+  return vis * strength;
+}
+
 /* ---------------- 主循环 ---------------- */
 let lastT = performance.now();
 function renderFrame(dt) {
   // 天空 / 阴影跟随
   sky.update(dt, player ? player.pos : null);
+  tickAutoWeather(dt);
+  // 渲染距离：直接缩放雾浓度 —— 100% 为基准，越小雾越浓（远处更早消失）
+  if (sky && sky.state && state.drawDist && state.drawDist !== 1) {
+    sky.fog.density = sky.state.fogDensity / state.drawDist;
+    if (sky.uniforms && sky.uniforms.uFogDensity) sky.uniforms.uFogDensity.value = sky.fog.density;
+  }
   applyJitter();
   if (world && world.waterMat) {
     world.waterMat.uniforms.uTime.value += dt;
@@ -575,13 +642,16 @@ function renderFrame(dt) {
     exposure: sky.exposure,
     bloom: window.__bloom !== undefined ? window.__bloom : state.quality.bloom,
     bloomThreshold: 1.05,
-    vignette: 0.3,
-    grain: 0.016,
+    vignette: 0.28,
+    grain: 0.005,
     ssao: state.quality.ssao !== false && !window.__noSSAO,
     aoAmount: 1.0,
-    aoStrength: window.__aoStrength || 2.2,
+    aoStrength: window.__aoStrength || 1.6,
     aoDebug: window.__aoDebug === true,
     under: state.under,
+    sunDir: sky.sunDirection,
+    sunVis: sunVisibility(sky.sunDirection),
+    sunTint: sky.uniforms.uSunColor.value,
   });
 }
 
@@ -691,6 +761,28 @@ function bindUI() {
   $('start').addEventListener('click', enterGame);
   $('start').addEventListener('touchend', enterGame, { passive: false });
   document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === state.tier));
+  // 渲染距离
+  const rng = $('rng-drawdist');
+  if (rng) {
+    const saved = Number(localStorage.getItem('nh_drawdist') || 100);
+    rng.value = String(Math.min(130, Math.max(60, saved)));
+    applyDrawDistance(rng.value);
+    rng.addEventListener('input', () => {
+      applyDrawDistance(rng.value);
+      try { localStorage.setItem('nh_drawdist', rng.value); } catch (e) {}
+    });
+  }
+  // 天气自动变化
+  const chk = $('chk-auto-weather');
+  if (chk) {
+    state.autoWeather = localStorage.getItem('nh_autoweather') !== '0';
+    chk.checked = state.autoWeather;
+    chk.addEventListener('change', () => {
+      state.autoWeather = chk.checked;
+      state.weatherTimer = 0;
+      try { localStorage.setItem('nh_autoweather', chk.checked ? '1' : '0'); } catch (e) {}
+    });
+  }
   setWeather('clear');
   updateHudVisibility();
 }

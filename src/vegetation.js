@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeos, mulberry32, boxMatrix } from './utils.js';
-import { terrainHeight, terrainNormal, surfaceWeights, WATER_LEVEL } from './terrain.js';
+import { terrainHeight, terrainNormal, surfaceWeights, WATER_LEVEL, WORLD_SIZE } from './terrain.js';
 import { texPineNeedles, texAutumnLeaves, texReeds, texBarkPine, texBarkBirch, makeMat } from './textures.js';
 
 /* =====================================================================
@@ -53,7 +53,7 @@ export function makeGrassMaterial(tint = 0xffffff) {
     color: tint,
     vertexColors: true,
     side: THREE.DoubleSide,
-    roughness: 0.72,
+    roughness: 0.93,
     metalness: 0.0,
   });
   const uniforms = { uTime: { value: 0 }, uWind: { value: 1 } };
@@ -117,6 +117,9 @@ export class GrassField {
       // 密度随距离衰减
       const keep = 1.0 - 0.55 * (rr / R);
       if (rng() > keep) continue;
+      // 地图边界之外不再长草（空气墙外原本会有一圈"飘"在地形外的草）
+      const EDGE = WORLD_SIZE * 0.5 - 3.0;
+      if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) continue;
       const w = surfaceWeights(x, z);
       if (w.h < WATER_LEVEL + 0.18) continue;
       if (w.grass < 0.28) continue;
@@ -132,13 +135,13 @@ export class GrassField {
       sc.set(wid, hgt, wid);
       m.compose(new THREE.Vector3(x, y - 0.02, z), q, sc);
       mesh.setMatrixAt(n, m);
-      // 颜色：冷绿为主，少量枯黄
-      const dry = Math.pow(rng(), 2.4);
-      const g = 0.66 + rng() * 0.34;
+      // 颜色：冷绿为主，少量枯黄；明暗跨度拉大，避免整片草一个色
+      const dry = Math.pow(rng(), 2.2) * 0.75;
+      const g = 0.58 + rng() * 0.52;
       col.setRGB(
-        (0.115 + dry * 0.30) * g,
-        (0.215 + dry * 0.16) * g,
-        (0.085 + dry * 0.05) * g
+        (0.105 + dry * 0.26) * g,
+        (0.205 + dry * 0.13) * g,
+        (0.078 + dry * 0.04) * g
       );
       mesh.setColorAt(n, col);
       n++;
@@ -257,14 +260,15 @@ export function makePine(rng, height = 12) {
         { t: 0.90, w: 0.30, h: 0.23 },
       ];
       for (const sg of seg) {
-        const cw = len * (sg.w + rng() * 0.07);
-        const chh = 0.26 + len * sg.h;
+        // 单张卡别超过 ~0.8 m，否则近看就是一块绿色硬纸板
+        const cw = Math.min(0.80, len * (sg.w + rng() * 0.07));
+        const chh = 0.32 + len * sg.h * 1.05;
         const px = bx0 + dirX * len * sg.t;
         const py = ly - len * droop * sg.t;
         const pz = bz0 + dirZ * len * sg.t;
-        // 两张交叉卡（相差 ~90°），再叠一张略小、俯仰不同的卡
-        for (let ci = 0; ci < 3; ci++) {
-          const yaw = -a + ci * (Math.PI / 3) + (rng() - 0.5) * 0.5;
+        // 交叉卡：4 张，角度拉开，避免出现大块绿板
+        for (let ci = 0; ci < 4; ci++) {
+          const yaw = -a + ci * (Math.PI / 4) + (rng() - 0.5) * 0.5;
           const pitch = -droop * (0.9 + rng() * 0.5) + (rng() - 0.5) * 0.35;
           const roll = (rng() - 0.5) * 0.9;
           const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
@@ -272,7 +276,7 @@ export function makePine(rng, height = 12) {
             new THREE.Vector3(px + (rng() - 0.5) * 0.12, py + (rng() - 0.5) * 0.1, pz + (rng() - 0.5) * 0.12),
             qq, new THREE.Vector3(1, 1, 1)
           );
-          const k = ci === 2 ? 0.78 : 1.0;
+          const k = ci === 3 ? 0.72 : (ci === 2 ? 0.84 : 1.0);
           cardParts.push(cardGeo(cw * k, chh * k, mm));
         }
       }
@@ -325,16 +329,19 @@ export function makeBirch(rng, height = 10) {
           0.012, 0.004, 3
         );
         if (tg) trunkParts.push(tg);
-        // 秋叶簇：枝梢一圈 3~4 张叶片卡，尺寸 0.5~0.95m，形成真正的树冠
-        const clusters = 3 + (rng() < 0.45 ? 1 : 0);
-        for (let c = 0; c < clusters; c++) {
-          const ll = 0.52 + rng() * 0.42;
-          const lx = ex + (rng() - 0.5) * 0.36;
-          const lyy = ey + (rng() - 0.35) * 0.34;
-          const lz = ez + (rng() - 0.5) * 0.36;
-          const lm = boxMatrix(lx, lyy, lz, ll, ll * (0.82 + rng() * 0.3), 1,
-            rng() * 0.6, (rng() - 0.5) * 1.6, (rng() - 0.5) * 1.6);
-          leafParts.push(cardGeo(1, 1, lm));
+        // 秋叶：沿枝条均布 3 处、每处 2 张叶片卡（叶片跟着枝条走，不再是枝尖几颗红点）
+        for (let si = 0; si < 3; si++) {
+          const u = 0.42 + si * 0.29;
+          const px = sx + (ex - sx) * u, py = y0 + (ey - y0) * u, pz = sz + (ez - sz) * u;
+          for (let c = 0; c < 2; c++) {
+            const ll = 0.52 + rng() * 0.38;
+            const lm = boxMatrix(
+              px + (rng() - 0.5) * 0.34, py + (rng() - 0.45) * 0.26, pz + (rng() - 0.5) * 0.34,
+              ll, ll * (0.82 + rng() * 0.3), 1,
+              rng() * 0.7, (rng() - 0.5) * 1.7, (rng() - 0.5) * 1.7
+            );
+            leafParts.push(cardGeo(1, 1, lm));
+          }
         }
       }
     }
@@ -342,17 +349,20 @@ export function makeBirch(rng, height = 10) {
     rad = rTop;
   }
 
-  // 树冠补叶：上部 1/3 再铺一圈叶片卡，避免"白杆 + 几颗红点"
-  const crownN = 28;
+  // 树冠：卵形体积内均匀铺叶片卡（真实树冠轮廓，杜绝"白杆 + 几颗红点"）
+  const crownN = 78;
+  const cy = height * 0.72, ry = height * 0.30, rx = 2.05, rz = 2.05;
   for (let k = 0; k < crownN; k++) {
-    const t = 0.62 + rng() * 0.36;
-    const a = rng() * Math.PI * 2;
-    const rr = (0.5 + rng() * 1.5) * (1.15 - t * 0.7);
-    const ll = 0.55 + rng() * 0.5;
-    const lm = boxMatrix(
-      bx * t + Math.cos(a) * rr, height * t + (rng() - 0.5) * 0.7, bz * t + Math.sin(a) * rr,
-      ll, ll * (0.85 + rng() * 0.35), 1, rng() * 0.8, (rng() - 0.5) * 1.7, (rng() - 0.5) * 1.7
-    );
+    const u = rng() * 2 - 1;
+    const th = rng() * Math.PI * 2;
+    const sh = Math.sqrt(Math.max(0, 1 - u * u));
+    const s = 0.45 + Math.pow(rng(), 0.55) * 0.55;
+    const px = bx * 0.7 + Math.cos(th) * sh * rx * s;
+    const py = cy + u * ry * s;
+    const pz = bz * 0.7 + Math.sin(th) * sh * rz * s;
+    const ll = 0.52 + rng() * 0.46;
+    const lm = boxMatrix(px, py, pz, ll, ll * (0.85 + rng() * 0.32), 1,
+      rng() * 0.8, (rng() - 0.5) * 1.9, (rng() - 0.5) * 1.9);
     leafParts.push(cardGeo(1, 1, lm));
   }
   return { trunk: mergeGeos(trunkParts), leaves: mergeGeos(leafParts) };
@@ -406,21 +416,60 @@ export function makeDeadTree(rng, height = 7) {
 }
 
 /** 岩石几何（噪声位移的多面体） */
-export function makeRockGeo(rng, detail = 2) {
+function hash3(x, y, z) {
+  const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function vnoise3(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const c = (i, j, k) => hash3(xi + i, yi + j, zi + k);
+  const lp = (a, b, t) => a + (b - a) * t;
+  return lp(
+    lp(lp(c(0, 0, 0), c(1, 0, 0), u), lp(c(0, 1, 0), c(1, 1, 0), u), v),
+    lp(lp(c(0, 0, 1), c(1, 0, 1), u), lp(c(0, 1, 1), c(1, 1, 1), u), v), w);
+}
+
+/**
+ * 冰川漂砾：噪声起伏 + 2~3 个随机解理面切出平棱面 + 平面着色（faceted），
+ * 不再是"圆土豆"。detail 3 = 1280 三角面。
+ */
+export function makeRockGeo(rng, detail = 3) {
   const g = new THREE.IcosahedronGeometry(1, detail);
   const p = g.attributes.position;
   const v = new THREE.Vector3();
-  const seedA = rng() * 100, seedB = rng() * 100;
+  const sa = rng() * 60, sb = rng() * 60;
+  const planes = [];
+  const nPl = 2 + (rng() < 0.6 ? 1 : 0);
+  for (let i = 0; i < nPl; i++) {
+    const a = rng() * Math.PI * 2;
+    const e = (rng() - 0.35) * 1.2;
+    planes.push({
+      n: new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)).normalize(),
+      d: 0.52 + rng() * 0.20,
+    });
+  }
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    const n = Math.sin(v.x * 2.1 + seedA) * Math.cos(v.y * 2.7 + seedB) * 0.18
-      + Math.sin(v.z * 3.4 + seedA * 2) * 0.12
-      + Math.sin((v.x + v.y + v.z) * 5.2 + seedB) * 0.06;
-    v.multiplyScalar(1 + n);
-    v.y *= 0.78;
+    let r = 1
+      + (vnoise3(v.x * 1.85 + sa, v.y * 1.85, v.z * 1.85) - 0.5) * 0.46
+      + (vnoise3(v.x * 4.2, v.y * 4.2 + sb, v.z * 4.2) - 0.5) * 0.20
+      + (vnoise3(v.x * 9.5, v.y * 9.5, v.z * 9.5 + sa) - 0.5) * 0.075
+      + (vnoise3(v.x * 19, v.y * 19, v.z * 19) - 0.5) * 0.030;
+    v.multiplyScalar(r);
+    // 解理面：超出平面就压回去，形成石板似的平断面
+    for (const pl of planes) {
+      const dd = v.dot(pl.n);
+      if (dd > pl.d) v.addScaledVector(pl.n, -(dd - pl.d) * 0.92);
+    }
+    // 压扁 + 底部坐平
+    v.y *= 0.80;
+    if (v.y < -0.30) v.y = -0.30 - (v.y + 0.30) * 0.25;
     p.setXYZ(i, v.x, v.y, v.z);
   }
-  g.computeVertexNormals();
+  g.computeVertexNormals();          // 非索引几何 → 平面法线，棱面清晰
+  g.computeBoundingSphere();
   return g;
 }
 

@@ -262,14 +262,15 @@ export function texPlaster() {
     const n = pfbm(u * 6, v * 6, 5, 8, 0.55);
     const fine = pfbm(u * 24, v * 24, 3, 32, 0.5);
     // 裂缝
-    const crack = Math.abs(pfbm(u * 7 + 4, v * 7 + 2, 5, 8, 0.6));
-    const crackMask = smoothstep(0.035, 0.0, crack) * smoothstep(0.0, 0.25, u) * smoothstep(1.0, 0.75, u);
-    // 水渍
-    const stain = smoothstep(0.55, 1.0, pfbm(u * 3, v * 3.5, 4, 8, 0.6) * 0.5 + 0.5) * smoothstep(0.5, 1.0, v);
-    const base = 0.66 + n * 0.05 + fine * 0.03;
-    p.r = base * (1 - stain * 0.35) * (1 - crackMask * 0.55);
-    p.g = base * 0.975 * (1 - stain * 0.33) * (1 - crackMask * 0.55);
-    p.b = base * 0.93 * (1 - stain * 0.30) * (1 - crackMask * 0.55);
+    const crack = Math.abs(pfbm(u * 9 + 4, v * 9 + 2, 5, 8, 0.6));
+    const crackMask = smoothstep(0.022, 0.0, crack) * smoothstep(0.0, 0.25, u) * smoothstep(1.0, 0.75, u)
+      * smoothstep(0.42, 0.72, pfbm(u * 1.7 + 9, v * 1.7, 3, 8, 0.55) * 0.5 + 0.5);
+    // 水渍：柔和过渡，不要边缘生硬的花斑
+    const stain = smoothstep(0.30, 1.0, pfbm(u * 2.4, v * 2.8, 4, 8, 0.62) * 0.5 + 0.5) * smoothstep(0.45, 1.0, v) * 0.55;
+    const base = 0.60 + n * 0.045 + fine * 0.03;
+    p.r = base * (1 - stain * 0.22) * (1 - crackMask * 0.35);
+    p.g = base * 0.975 * (1 - stain * 0.21) * (1 - crackMask * 0.35);
+    p.b = base * 0.93 * (1 - stain * 0.19) * (1 - crackMask * 0.35);
     p.h = 0.5 + n * 0.12 + fine * 0.06 - crackMask * 0.45;
     p.rough = 0.88 - n * 0.06;
   }, { normalStrength: 2.6 });
@@ -309,12 +310,12 @@ export function texBarkPine() {
 /** 白桦树皮 */
 export function texBarkBirch() {
   return build('barkBirch', 256, (u, v, p) => {
-    const n = pfbm(u * 10, v * 3, 4, 16, 0.5);
-    const lent = smoothstep(0.62, 0.78, pfbm(u * 5, v * 22, 3, 16, 0.6) * 0.5 + 0.5);
-    const dark = smoothstep(0.55, 0.9, pfbm(u * 2.5, v * 12, 4, 8, 0.6) * 0.5 + 0.5);
-    let c = 0.78 + n * 0.06;
-    c = mix(c, 0.22, dark * 0.8);
-    c = mix(c, 0.30, lent * 0.7);
+    const n = pfbm(u * 6, v * 3, 4, 16, 0.5);
+    const lent = smoothstep(0.62, 0.78, pfbm(u * 4, v * 10, 3, 16, 0.6) * 0.5 + 0.5);
+    const dark = smoothstep(0.55, 0.9, pfbm(u * 2.5, v * 6, 4, 8, 0.6) * 0.5 + 0.5);
+    let c = 0.56 + n * 0.08;
+    c = mix(c, 0.20, dark * 0.85);
+    c = mix(c, 0.28, lent * 0.6);
     p.r = c; p.g = c * 0.985; p.b = c * 0.94;
     p.h = 0.5 + n * 0.1 - dark * 0.2;
     p.rough = 0.85;
@@ -346,7 +347,7 @@ export function texMud() {
     const clumps = pfbm(u * 14, v * 14, 4, 16, 0.55);
     const stones = smoothstep(0.74, 0.88, pfbm(u * 46 + 5, v * 46 + 3, 3, 32, 0.5) * 0.5 + 0.5);
     const grit = pfbm(u * 90, v * 90, 2, 128, 0.5);
-    let c = 0.075 + n * 0.065 + clumps * 0.042 + (grit - 0.5) * 0.05;
+    let c = 0.13 + n * 0.075 + clumps * 0.045 + (grit - 0.5) * 0.05;
     p.r = c * 1.12 + stones * 0.05;
     p.g = c * 0.97 + stones * 0.048;
     p.b = c * 0.82 + stones * 0.044;
@@ -426,20 +427,29 @@ export function texPineNeedles() {
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       const u = x / S, v = y / S;
-      // 若干从中心向外辐射的枝条
-      const ang = Math.atan2(v - 0.5, u - 0.5);
-      const rad = Math.hypot(u - 0.5, v - 0.5);
-      const branch = Math.abs(Math.sin(ang * 9.0 + pnoise(Math.cos(ang * 3) * 3, Math.sin(ang * 3) * 3, 16) * 2.0));
-      const along = smoothstep(0.0, 0.05, rad) * smoothstep(0.5, 0.30, rad);
-      // 针叶：高频细纹（成对短针，近看能看清一根根）
-      const needles = pfbm(Math.cos(ang) * rad * 58, Math.sin(ang) * rad * 58 + rad * 10, 3, 128, 0.55);
-      const fine = pfbm(u * 150, v * 150, 2, 64, 0.5);
-      const a = clamp01(along * (0.30 + branch * 0.95) * (0.50 + Math.abs(needles) * 1.8 + Math.abs(fine) * 0.35) - 0.10);
-      const shade = 0.55 + needles * 0.40 + branch * 0.22 + fine * 0.10;
+      // 一枝云杉小枝：中轴 + 两侧密针，边缘呈细锯齿（不是稀疏的羽毛/星星）
+      const dv = v;
+      const axis = 0.5 + Math.sin(dv * 1.6) * 0.035;
+      const dx = u - axis;
+      const spread = 0.10 + dv * 0.34;
+      const taper = smoothstep(0.015, 0.07, dv) * (1 - smoothstep(0.90, 1.0, dv));
+      // 锯齿边：针尖把轮廓打毛
+      const serr = 1 + 0.16 * Math.sin(dv * 150 + Math.sin(dv * 23) * 3.0);
+      const t = Math.abs(dx) / Math.max(1e-4, spread * serr);
+      let a = (1 - smoothstep(0.80, 1.0, t)) * taper;
+      // 针叶纵向纹理 + 少量透空，让卡片有层次而不是一块塑料板
+      const stroke = 0.5 + 0.5 * Math.sin(dx * 96 - dv * 6 + pnoise(dv * 9.0, 0.5, 16) * 3.4);
+      const fine = pfbm(u * 190, v * 190, 2, 64, 0.5);
+      const gaps = 0.93 + 0.07 * (pnoise(dv * 14.0, dx * 7.0, 32) * 0.5 + 0.5);
+      // 针叶间的细碎透空：近看能看到一缕缕针，而不是一整片绿塑料
+      const holes = 0.62 + 0.38 * smoothstep(-0.18, 0.30, pfbm(u * 74, v * 74, 2, 64, 0.5));
+      a = clamp01(a * (0.84 + stroke * 0.26 + Math.abs(fine) * 0.12) * gaps * holes);
+      // 明暗：向阳侧（针尖）更亮，内侧压暗，形成体积
+      const shade = 0.62 + stroke * 0.30 + Math.abs(fine) * 0.12 + dv * 0.06 - t * 0.18;
       const i = (y * S + x) * 4;
-      data[i] = clamp01(0.085 * shade) * 255;
-      data[i + 1] = clamp01(0.165 * shade) * 255;
-      data[i + 2] = clamp01(0.080 * shade) * 255;
+      data[i] = clamp01(0.26 * shade) * 255;
+      data[i + 1] = clamp01(0.44 * shade) * 255;
+      data[i + 2] = clamp01(0.23 * shade) * 255;
       data[i + 3] = a * 255;
     }
   }

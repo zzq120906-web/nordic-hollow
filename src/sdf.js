@@ -160,7 +160,7 @@ export class SDFScene {
     // ---- 反照率 ----
     const ax = Math.round(nx * 0.5), ay = Math.round(ny * 0.5), az = Math.round(nz * 0.5);
     const acol = new Uint8Array(ax * ay * az * 4);
-    const grassC = [0.115, 0.16, 0.075], mudC = [0.115, 0.098, 0.075], rockC = [0.30, 0.30, 0.285], snowC = [0.72, 0.75, 0.80];
+    const grassC = [0.115, 0.16, 0.075], mudC = [0.115, 0.098, 0.075], rockC = [0.26, 0.26, 0.25], snowC = [0.30, 0.32, 0.36];
     const distToPrim = new Uint8Array(ax * ay * az); // 0=terrain
     for (let k = 0; k < az; k++) {
       for (let i = 0; i < ax; i++) {
@@ -248,6 +248,9 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
     uSunIntensity: { value: 3.0 },
     uOpacity: { value: opts.opacity ?? 1.0 },
     uPuddle: { value: opts.puddle ? 1.0 : 0.0 },
+    // 水域遮罩：只有设计好的水塘/沼地才出水，其余低洼地不会被水面平面糊成灰膜
+    uMaskA: { value: new THREE.Vector4(43, 31, 17.5, 0) },
+    uMaskB: { value: new THREE.Vector4(57, -53, 13.0, 0) },
     // 共享天空 uniform
     uSunDir: sky.uniforms.uSunDir,
     uSunColor: sky.uniforms.uSunColor,
@@ -278,6 +281,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
       uniform float uRange, uWorld, uWaterY, uTime, uWind, uRipple, uOpacity, uPuddle, uFogDensity, uSunIntensity;
       uniform sampler2D uHeight;
       uniform vec3 uFogColor;
+      uniform vec4 uMaskA, uMaskB;
       varying vec3 vWPos;
 
       vec3 sdfUV(vec3 p){ return (p - uMin) / uSize; }
@@ -357,7 +361,8 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         float hnorm = (hgt.r * 255.0 * 256.0 + hgt.g * 255.0) / 65535.0;
         float terrainY = mix(-8.0, 24.0, hnorm);
         float depth = uWaterY - terrainY;
-        if (depth <= 0.002) discard;
+        // 只有真正积水（深于 12cm）才出水，低洼湿地不会糊成一层灰膜
+        if (depth <= 0.12) discard;
 
         vec3 V = normalize(cameraPosition - vWPos);
         // 细微波纹
@@ -367,69 +372,93 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         float hx = waveH(vWPos.xz + vec2(e, 0.0), t);
         float hz = waveH(vWPos.xz + vec2(0.0, e), t);
         float amp = (0.55 + 0.45 * uWind) * uRipple;
-        vec3 N = normalize(vec3(-(hx - h0) / e * amp * 1.25, 1.0, -(hz - h0) / e * amp * 1.25));
+        vec3 N = normalize(vec3(-(hx - h0) / e * amp * 0.95, 1.0, -(hz - h0) / e * amp * 0.95));
         // 远处波纹衰减，避免闪烁
         float dist = length(cameraPosition - vWPos);
         N = normalize(mix(N, vec3(0.0,1.0,0.0), clamp(dist / 90.0, 0.0, 0.75)));
 
         float ndv = max(dot(N, V), 0.0);
-        // 掠射角菲涅尔上限收窄：天空很亮时不再整片水面反成白色镜面
-        float F = 0.022 + 0.46 * pow(1.0 - ndv, 5.0);
+        // 菲涅尔（Schlick，水的 F0≈0.02）：正视透底、掠射近镜面
+        float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
 
         vec3 refl = reflect(-V, N);
         if (refl.y < 0.02) refl.y = 0.02;
         vec3 hitP;
         float th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 78.0, hitP);
         vec3 reflCol;
+        vec3 skRaw = skySample(refl);
+        float skLum = dot(skRaw, vec3(0.299, 0.587, 0.114));
+        vec3 skyDim = mix(skRaw, vec3(skLum), 0.30) * vec3(0.60, 0.68, 0.80);
         if (th > 0.0) {
+          // 命中真实几何（树/建筑/岸）：清晰的镜面反射
           vec3 n2 = sdfNormal(hitP);
-          reflCol = shadeHit(hitP, n2, refl);
-          // 远处命中：更多混入天空色，消除体素代理的低频斑块
-          float far = smoothstep(3.0, 34.0, th);
-          reflCol = mix(reflCol, skySample(refl) * 0.62, far * 0.62);
-          float f = 1.0 - exp(-pow(uFogDensity * th, 2.0));
-          reflCol = mix(reflCol, uFogColor * (0.85 + 0.3 * max(uSunDir.y, 0.0)), clamp(f, 0.0, 1.0));
+          reflCol = shadeHit(hitP, n2, refl) * 1.00;
+          // 朝上的平地/雪坡反射很弱（粗糙散射），否则岸边雪地会在水里糊成一块白板
+          reflCol *= 1.0 - 0.72 * smoothstep(0.50, 0.95, abs(n2.y));
+          // 粗糙水面：混一点天空，打散硬接缝
+          reflCol = mix(reflCol, skyDim, 0.22);
+          float f = 1.0 - exp(-pow(uFogDensity * th * 1.35, 2.0));
+          reflCol = mix(reflCol, uFogColor, clamp(f, 0.0, 0.80));
         } else {
-          reflCol = skySample(refl) * 0.62;
+          reflCol = skyDim;
         }
-        // 反射整体压暗并偏冷：避免白云/亮天空把水面刷成白漆面
-        reflCol *= vec3(0.88, 0.94, 1.0) * 0.62;
-        // 低仰角（掠射）反射的天空最亮，逐级压暗，避免岸线外侧出现一片发白的"镜面地"
-        reflCol *= mix(0.58, 1.12, smoothstep(0.03, 0.46, refl.y));
+        // 高光软压缩：低亮度基本不动，亮天空/亮雪反射被压到肩部，避免出现一条亮色分界带
+        {
+          float rl = dot(reflCol, vec3(0.299, 0.587, 0.114));
+          float knee = rl / (1.0 + rl * 0.85);
+          reflCol *= rl > 1e-4 ? knee / rl : 1.0;
+        }
 
         // 折射：按水深估算水底颜色（避免体素代理造成的色带）
         float dn = clamp(depth, 0.0, 6.0);
-        vec3 bedMud = vec3(0.085, 0.077, 0.062);
-        vec3 bedRock = vec3(0.135, 0.132, 0.125);
+        vec3 bedMud = vec3(0.070, 0.062, 0.050);
+        vec3 bedRock = vec3(0.095, 0.092, 0.085);
         float bedMix = smoothstep(0.15, 0.95, tn_fbm(vWPos.xz * 0.55));
         vec3 bedCol = mix(bedMud, bedRock, bedMix) * (0.55 + 0.75 * max(uSunDir.y, 0.0));
-        // 水体吸收
-        vec3 absorb = exp(-vec3(0.55, 0.20, 0.16) * depth * 1.35);
-        vec3 deepC = vec3(0.016, 0.040, 0.038);
+        // 水体吸收：红光吸收最强，深处偏青蓝
+        vec3 absorb = exp(-vec3(0.55, 0.20, 0.14) * depth * 1.15);
+        vec3 deepC = vec3(0.020, 0.042, 0.046);
         vec3 waterCol = mix(deepC, bedCol * absorb, clamp(exp(-depth * 0.75), 0.0, 1.0));
-        waterCol = mix(waterCol, deepC, clamp(dn * 0.18, 0.0, 0.72));
+        waterCol = mix(waterCol, deepC, clamp(dn * 0.16, 0.0, 0.72));
         // 水体自身的天空散射（否则整片水会黑成"洞"）
-        waterCol += skySample(N) * 0.045;
+        waterCol += skySample(N) * 0.055;
 
         // 太阳镜面高光（收窄能量 + 远处软化，避免白色噪点）
         float specSoft = 1.0 - smoothstep(18.0, 75.0, dist);
         vec3 sunSpec = uSunColor * pow(max(dot(refl, uSunDir), 0.0), 420.0) * 1.6
           * clamp(uSunIntensity, 0.0, 3.0) * specSoft;
-        vec3 col = mix(waterCol, reflCol, clamp(F, 0.03, 0.46)) + sunSpec * F * 0.8;
+        // 浅水反射弱化：岸边水浅、直接看得到泥底，镜面感本来就弱
+        float shallowK = smoothstep(0.02, 0.62, depth);
+        F *= shallowK;
+        vec3 col = mix(waterCol, reflCol, clamp(F * 0.86, 0.0, 0.52)) + sunSpec * F * 0.8;
+        // 始终保留一点水体本色，掠射角的天空反射不会切成一条亮带
+        col = mix(col, waterCol, 0.14);
 
-        // 岸边泡沫/湿痕（只在真正有水的浅滩出现，避免整片低地被糊成白镜面）
-        float shore = smoothstep(0.035, 0.10, depth) * (1.0 - smoothstep(0.10, 0.34, depth));
-        col = mix(col, vec3(0.30, 0.31, 0.30) * (0.5 + 0.5 * tn_fbm(vWPos.xz * 3.0)), shore * 0.22);
+        // 浅滩：靠近岸线时把水色混向"湿泥"，让水陆交界是一条渐变的湿痕
+        float shallow = 1.0 - smoothstep(0.0, 0.85, depth);
+        vec3 wetMud = vec3(0.085, 0.075, 0.060) * (0.62 + 0.5 * max(uSunDir.y, 0.0));
+        col = mix(col, wetMud, shallow * 0.90);
+
+        // 岸边湿痕（极轻），只在最浅的一圈出现
+        float shore = smoothstep(0.02, 0.09, depth) * (1.0 - smoothstep(0.09, 0.30, depth));
+        col = mix(col, vec3(0.26, 0.26, 0.24) * (0.5 + 0.5 * tn_fbm(vWPos.xz * 3.0)), shore * 0.08);
 
         float fogF = 1.0 - exp(-pow(uFogDensity * dist, 2.0));
         col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
 
-        // 水深不足就完全不出水面：低洼旱地不再被水面平面覆盖
-        float alpha = smoothstep(0.035, 0.26, depth) * (0.74 + 0.26 * smoothstep(0.2, 1.2, depth));
-        alpha *= uOpacity;
+        // 水深不足就完全不出水面：低洼旱地不再被水面平面覆盖。
+        // 淡入区间拉长，让水/岸的交界是一条湿痕而不是硬切的分界线
+        float alpha = smoothstep(0.12, 0.62, depth) * (0.92 + 0.08 * smoothstep(0.4, 1.6, depth));
+        // 水域遮罩：只有水塘/沼地范围出水
+        float mK = 0.0;
+        mK = max(mK, 1.0 - smoothstep(uMaskA.z * 0.80, uMaskA.z, length(vWPos.xz - uMaskA.xy)));
+        mK = max(mK, 1.0 - smoothstep(uMaskB.z * 0.80, uMaskB.z, length(vWPos.xz - uMaskB.xy)));
+        if (mK <= 0.001) discard;
+        alpha *= uOpacity * mK;
         gl_FragColor = vec4(col, alpha);
       }`,
   });
   return mat;
 }
+
 

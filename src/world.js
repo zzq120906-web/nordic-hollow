@@ -33,6 +33,8 @@ export class World {
     this.sky = sky;
     this.colliders = [];
     this.footprints = [];
+    this.wireSegs = [];          // 电线在 XZ 上的投影线段，用于树木避让
+    this.polePts = [];           // 电线杆位置
     this.batches = new Map();
     this.rng = mulberry32(424242);
     this.root = new THREE.Group();
@@ -57,16 +59,20 @@ export class World {
     M.roofRust = triMaterial('roof', 0.42, { roughness: 0.85, metalness: 0.25 });
     M.roofTile = triMaterial('roof', 0.70, { roughness: 0.9, metalness: 0.15, color: 0x6d7076 });
     M.bark = triMaterial('barkPine', 0.9, { roughness: 1.0 });
-    M.birch = triMaterial('barkBirch', 0.9, { roughness: 0.9 });
+    M.birch = triMaterial('barkBirch', 0.30, { roughness: 0.9 });
     M.rock = triMaterial('rock', 0.40, { roughness: 1.0 });
     M.rockBig = triMaterial('rock', 0.22, { roughness: 1.0 });
     M.hay = triMaterial('hay', 0.85, { roughness: 1.0, color: 0xd8c48a });
     M.rust = triMaterial('rust', 0.7, { roughness: 0.9, metalness: 0.4 });
     M.needles = new THREE.MeshStandardMaterial({ color: 0x2b3a24, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide, flatShading: false });
-    M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.22, roughness: 0.95, color: 0x74955f });
-    M.leaves = plainMaterial('leaves', { side: THREE.DoubleSide, alphaTest: 0.20, roughness: 0.90, color: 0xc4a457 });
-    M.glass = plainMaterial('glass', { roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, envMapIntensity: 1.4, depthWrite: false });
+    M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.28, roughness: 0.95, color: 0x9fbb78 });
+    M.leaves = plainMaterial('leaves', { side: THREE.DoubleSide, alphaTest: 0.20, roughness: 0.90, color: 0xe0c27a });
+    M.glass = new THREE.MeshStandardMaterial({
+      color: 0x9db4c2, roughness: 0.10, metalness: 0.0, transparent: true, opacity: 0.50,
+      side: THREE.DoubleSide, depthWrite: false, emissive: 0x22303c, emissiveIntensity: 1.0,
+    });
     M.dark = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.9 });
+    M.frameWood = triMaterial('woodGrey', 0.5, { roughness: 1.0, color: 0x7b6f60 });
   }
 
   /* -------- 基础构件 -------- */
@@ -101,6 +107,38 @@ export class World {
   /** 只做视觉，不参与碰撞/SDF */
   vis(f, mat, lx, ly, lz, sx, sy, sz, opts = {}) {
     return this.box(f, mat, lx, ly, lz, sx, sy, sz, { ...opts, collide: false, sdf: false });
+  }
+
+  /**
+   * 沿建筑外圈铺一圈"散石基础"：每块石头按所在位置的地面高度摆放，
+   * 坡地上建筑底边不再露出一圈"悬空的黑缝"。
+   */
+  footing(f, hw, hd, opts = {}) {
+    const M = this.mats;
+    const mat = opts.mat || M.stone;
+    const step = opts.step || 0.85;
+    const outc = opts.out ?? 0.34;         // 向外突出
+    const hgt = opts.h ?? 0.5;             // 露出高度
+    const rng = this.rng;
+    const put = (lx, lz, yaw) => {
+      const wx = f.wx(lx, lz), wz = f.wz(lx, lz);
+      const gy = terrainHeight(wx, wz);
+      const ly = gy - f.y + hgt * 0.5 - 0.08;
+      this.vis(f, mat, lx, ly, lz, step * (0.92 + rng() * 0.2), hgt, outc,
+        { ry: yaw + (rng() - 0.5) * 0.12, sdfColor: 0x6f6a61 });
+    };
+    const nx = Math.max(2, Math.round((hw * 2) / step));
+    const nz = Math.max(2, Math.round((hd * 2) / step));
+    for (let i = 0; i <= nx; i++) {
+      const lx = -hw + (i / nx) * hw * 2;
+      put(lx, -hd - outc * 0.35, 0);
+      put(lx, hd + outc * 0.35, 0);
+    }
+    for (let i = 1; i < nz; i++) {
+      const lz = -hd + (i / nz) * hd * 2;
+      put(-hw - outc * 0.35, lz, Math.PI / 2);
+      put(hw + outc * 0.35, lz, Math.PI / 2);
+    }
   }
 
   /** 碰撞体（不可见） */
@@ -211,29 +249,34 @@ export class World {
 
   /** 窗框 + 玻璃 + 暗室 */
   windowUnit(f, axis, line, u, base, w, h, opts = {}) {
-    const fr = 0.09;
-    const mat = opts.frameMat || this.mats.plaster;
+    const fr = 0.10;
+    // 窗框/门框用深色旧木，白色灰泥框在白墙上根本看不见
+    const mat = opts.frameMat || this.mats.frameWood;
     const t = opts.thick || 0.26;
-    // 框
+    // 框：上下横档 + 左右立梃 + 中竖档
     if (axis === 'x') {
-      this.box(f, mat, u, base + h, line, w + fr * 2, fr, t + 0.06, { collide: false, sdf: false });
-      this.box(f, mat, u, base, line, w + fr * 2, fr, t + 0.06, { collide: false, sdf: false });
-      this.box(f, mat, u - w / 2 - fr / 2, line, base + h / 2, fr, h, t + 0.06, { collide: false, sdf: false });
-      this.box(f, mat, u + w / 2 + fr / 2, line, base + h / 2, fr, h, t + 0.06, { collide: false, sdf: false });
-      this.box(f, mat, u, line, base + h / 2, w, fr * 0.6, t * 0.6, { collide: false, sdf: false });
+      this.vis(f, mat, u, base + h + fr / 2, line, w + fr * 2, fr, t + 0.10);
+      this.vis(f, mat, u, base - fr / 2, line, w + fr * 2, fr, t + 0.10);
+      this.vis(f, mat, u - w / 2 - fr / 2, base + h / 2, line, fr, h, t + 0.10);
+      this.vis(f, mat, u + w / 2 + fr / 2, base + h / 2, line, fr, h, t + 0.10);
+      this.vis(f, mat, u, base + h / 2, line, fr * 0.55, h, t * 0.5);
+      // 窗台（外挑）
+      this.vis(f, this.mats.stone, u, base - fr, line, w + fr * 3.0, 0.09, t + 0.30);
     } else {
-      this.box(f, mat, line, base + h, u, t + 0.06, fr, w + fr * 2, { collide: false, sdf: false });
-      this.box(f, mat, line, base, u, t + 0.06, fr, w + fr * 2, { collide: false, sdf: false });
-      this.box(f, mat, line, base + h / 2, u - w / 2 - fr / 2, t + 0.06, h, fr, { collide: false, sdf: false });
-      this.box(f, mat, line, base + h / 2, u + w / 2 + fr / 2, t + 0.06, h, fr, { collide: false, sdf: false });
+      this.vis(f, mat, line, base + h + fr / 2, u, t + 0.10, fr, w + fr * 2);
+      this.vis(f, mat, line, base - fr / 2, u, t + 0.10, fr, w + fr * 2);
+      this.vis(f, mat, line, base + h / 2, u - w / 2 - fr / 2, t + 0.10, h, fr);
+      this.vis(f, mat, line, base + h / 2, u + w / 2 + fr / 2, t + 0.10, h, fr);
+      this.vis(f, mat, line, base + h / 2, u, t * 0.5, h, fr * 0.55);
+      this.vis(f, this.mats.stone, line, base - fr, u, t + 0.30, 0.09, w + fr * 3.0);
     }
     // 玻璃（部分破损）
     if (!opts.broken) {
       const gm = this.mats.glass;
       if (axis === 'x') {
-        this.box(f, gm, u, base + h / 2, line, w, h, 0.02, { collide: false, sdf: false });
+        this.vis(f, gm, u, base + h / 2, line, w, h, 0.02);
       } else {
-        this.box(f, gm, line, base + h / 2, u, 0.02, h, w, { collide: false, sdf: false });
+        this.vis(f, gm, line, base + h / 2, u, 0.02, h, w);
       }
     }
   }
@@ -250,6 +293,8 @@ export class World {
 
     // 石基（向下加厚埋入地面，坡地上不会露出悬空空隙）
     this.box(f, M.plinth, 0, -1.05, 0, W + 0.7, 2.7, D + 0.7, { sdfColor: 0x5a5750 });
+    // 外圈散石基础：跟随地形起伏，坡地上的建筑不再"悬空"
+    this.footing(f, W / 2 + 0.35, D / 2 + 0.35, { h: 0.55 });
     // 地板
     this.vis(f, M.floor, 0, 0.42, 0, W - 0.2, 0.10, D - 0.2);
 
@@ -340,12 +385,12 @@ export class World {
     }
     this.box(f, M.grey, -W / 2 + 4.5, 4.4, -0.2, 6.6, 0.08, 0.10, { collide: false, sdf: false });
 
-    // 梯子
+    // 梯子（底端落在室内地板上，不再从楼板下面穿出来）
     for (const sx of [-0.35, 0.35]) {
-      this.box(f, M.grey, -W / 2 + 1.1, 1.75, 1.4 + sx, 0.06, 3.3, 0.06, { collide: false, sdf: false });
+      this.box(f, M.grey, -W / 2 + 1.1, 2.08, 1.4 + sx, 0.06, 3.3, 0.06, { collide: false, sdf: false });
     }
     for (let i = 0; i < 7; i++) {
-      this.box(f, M.grey, -W / 2 + 1.1, 0.5 + i * 0.43, 1.4, 0.07, 0.05, 0.72, { collide: false, sdf: false });
+      this.box(f, M.grey, -W / 2 + 1.1, 0.62 + i * 0.43, 1.4, 0.07, 0.05, 0.72, { collide: false, sdf: false });
     }
 
     // 内部杂物
@@ -378,6 +423,7 @@ export class World {
     this.footprints.push({ x: px, z: pz, r: 10 });
 
     this.box(f, M.plinth, 0, -1.00, 0, W + 0.6, 2.5, D + 0.6, { sdfColor: 0x605c54 });
+    this.footing(f, W / 2 + 0.30, D / 2 + 0.30, { h: 0.5 });
     this.vis(f, M.floor, 0, 0.40, 0, W - 0.5, 0.12, D - 0.5);
 
     const door = { u: -1.2, v: 1.30, w: 1.15, h: 2.35 };
@@ -524,7 +570,9 @@ export class World {
     const M = this.mats;
     const W = 5.4, D = 3.4, H = 2.5;
     this.footprints.push({ x: px, z: pz, r: 4.5 });
-    this.box(f, M.stone, 0, -0.1, 0, W + 0.3, 0.5, D + 0.3, { sdfColor: 0x5a5750 });
+    // 石基：向下埋 3 m，坡地上任何一侧都不会露出悬空的底边
+    this.box(f, M.stone, 0, -1.26, 0, W + 0.3, 3.0, D + 0.3, { sdfColor: 0x5a5750 });
+    this.footing(f, W / 2 + 0.15, D / 2 + 0.15, { h: 0.42, out: 0.3 });
     this.plankWall(f, { axis: 'x', line: -D / 2, from: -W / 2, to: W / 2, height: H, thick: 0.07, mat: M.grey, base: 0.25, breakage: 0.22 });
     this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: H, thick: 0.07, mat: M.grey, base: 0.25, breakage: 0.25 });
     this.plankWall(f, { axis: 'z', line: W / 2, from: -D / 2, to: D / 2, height: H, thick: 0.07, mat: M.grey, base: 0.25, breakage: 0.3, openings: [{ u: 0, v: 0.9, w: 1.4, h: 1.8 }] });
@@ -554,16 +602,36 @@ export class World {
     }
     this.collider(f.wx(0, 0), f.wy(0.42), f.wz(0, 0), 1.05, 0.42, 1.05, 0);
     this.box(f, M.stone, 0, 0.02, 0, 1.9, 0.06, 1.9, { collide: false, sdf: false, color: 0x3a3835 });
-    // 木架
-    for (const sx of [-0.95, 0.95]) {
-      this.box(f, M.grey, sx, 1.45, 0, 0.11, 2.2, 0.11, { sdfColor: 0x6a645c });
+    // 木架：四根立柱 + 脊梁 + 双坡小屋顶（原来只有两根柱子和一块浮空薄板）
+    const postH = 2.15, postY = 0.80 + postH / 2;
+    for (const sx of [-0.92, 0.92]) {
+      for (const sz of [-0.58, 0.58]) {
+        this.box(f, M.grey, sx, postY, sz, 0.12, postH, 0.12, { sdfColor: 0x6a645c });
+      }
     }
-    this.box(f, M.grey, 0, 2.6, 0, 2.1, 0.12, 0.13, { collide: false, sdf: false });
-    this.box(f, M.grey, 0, 3.1, 0, 2.5, 0.06, 1.5, { rx: 0.1, collide: false, sdf: false });
-    this.box(f, M.rust, 0.1, 1.55, 0, 0.06, 0.5, 0.06, { collide: false, sdf: false });
+    const postTop = 0.80 + postH;
+    // 前后横梁
+    for (const sz of [-0.58, 0.58]) this.box(f, M.grey, 0, postTop - 0.06, sz, 2.0, 0.10, 0.12, { collide: false });
+    // 脊梁
+    this.box(f, M.greyDark, 0, postTop + 0.10, 0, 2.15, 0.11, 0.13, { collide: false });
+    // 双坡屋顶（跟随脊梁，两侧各一片，压住柱子不会浮空）
+    for (const s of [-1, 1]) {
+      this.box(f, M.roofRust, 0, postTop + 0.06, s * 0.52, 2.45, 0.07, 1.12, {
+        rx: s * 0.52, collide: false, sdf: false, color: 0x8a4a3c,
+      });
+    }
+    // 绞盘（横放的圆木）+ 摇柄 + 绳 + 吊桶
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 1.5, 10, 1, false), M.bark);
+    drum.rotation.z = Math.PI / 2;
+    drum.position.set(f.wx(0, 0), f.wy(2.20), f.wz(0, 0));
+    drum.castShadow = true;
+    this.root.add(drum);
+    this.box(f, M.rust, 0.86, 2.20, 0, 0.30, 0.05, 0.05, { collide: false, sdf: false });
+    this.box(f, M.rust, 1.00, 2.08, 0, 0.05, 0.26, 0.05, { collide: false, sdf: false });
+    this.box(f, M.dark, 0, 1.62, 0, 0.035, 1.2, 0.035, { collide: false, sdf: false });
     // 桶
     const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.15, 0.3, 10, 1, false), M.rust);
-    bucket.position.set(f.wx(0.1, 0), f.wy(1.15), f.wz(0.1, 0));
+    bucket.position.set(f.wx(0, 0), f.wy(0.92), f.wz(0, 0));
     bucket.castShadow = true;
     this.root.add(bucket);
     return f;
@@ -575,6 +643,24 @@ export class World {
   /** 是否落在建筑脚印范围内（用于避免道具/栅栏/电线杆穿模进屋里） */
   insideAnyFootprint(x, z, pad = 0) {
     for (const fp of this.footprints) if (Math.hypot(x - fp.x, z - fp.z) < fp.r + pad) return true;
+    return false;
+  }
+
+  /** 点到线段的距离（XZ 平面），用于避让电线 */
+  static segDist(x, z, s) {
+    const vx = s.bx - s.ax, vz = s.bz - s.az;
+    const wx = x - s.ax, wz = z - s.az;
+    const ll = vx * vx + vz * vz || 1;
+    let t = (wx * vx + wz * vz) / ll;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const dx = wx - vx * t, dz = wz - vz * t;
+    return Math.hypot(dx, dz);
+  }
+
+  /** 该点是否与电线 / 电线杆冲突（pad 为安全距离） */
+  nearWires(x, z, pad = 2.6) {
+    for (const s of this.wireSegs) if (World.segDist(x, z, s) < pad) return true;
+    for (const p of this.polePts) if (Math.hypot(x - p.x, z - p.z) < pad * 0.7) return true;
     return false;
   }
 
@@ -597,9 +683,10 @@ export class World {
       if (missing) continue;
       const m = new THREE.Matrix4();
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(lean, yaw, (this.rng() - 0.5) * 0.1));
-      m.compose(new THREE.Vector3(x, y + 0.62, z), q, new THREE.Vector3(0.09, 1.35, 0.09));
-      this.batch(M.grey, 'fence').add(m);
-      this.collider(x, y + 0.62, z, 0.07, 0.62, 0.07, yaw);
+      // 立柱中心略低于地面：坡地上柱底埋进土里 0.18 m，不会悬空
+      m.compose(new THREE.Vector3(x, y + 0.50, z), q, new THREE.Vector3(0.09, 1.35, 0.09));
+      this.batch(M.greyDark, 'fence').add(m);
+      this.collider(x, y + 0.50, z, 0.07, 0.62, 0.07, yaw);
     }
     // 横杆
     for (let i = 0; i < steps.length - 1; i++) {
@@ -614,8 +701,8 @@ export class World {
         if (this.rng() > prob) continue;
         const m = new THREE.Matrix4();
         const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, segYaw, tilt, 'YXZ'));
-        m.compose(new THREE.Vector3(mx, my + hy, mz), q, new THREE.Vector3(segLen * 1.02, 0.10, 0.035));
-        this.batch(M.grey, 'fence').add(m);
+        m.compose(new THREE.Vector3(mx, my + hy, mz), q, new THREE.Vector3(segLen * 0.99, 0.10, 0.035));
+        this.batch(M.greyDark, 'fence').add(m);
       }
     }
   }
@@ -665,6 +752,12 @@ export class World {
         }
       }
       tops.push({ x, y: y + h - 0.62 - bury, z, px, pz });
+      this.polePts.push({ x, z });
+    }
+    // 记录线路走向，供树木避让（否则树干会从电线/横担中间穿过去）
+    for (let i = 0; i < tops.length - 1; i++) {
+      const a = tops[i], b = tops[i + 1];
+      this.wireSegs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z });
     }
     // 电线：与横担同向的三根，悬链垂度随跨距变化
     for (let i = 0; i < tops.length - 1; i++) {
@@ -729,26 +822,38 @@ export class World {
 
   rockField(count) {
     const rng = this.rng;
-    const variants = [0, 1, 2, 3].map(() => makeRockGeo(rng, 2));
+    // 细分级别从 2 提到 3：石头有真正的棱面和裂痕，不再是低模"圆块"
+    const variants = [0, 1, 2, 3].map(() => makeRockGeo(rng, 3));
     const mats = [this.mats.rock, this.mats.rockBig, this.mats.rock, this.mats.rockBig];
     const batches = variants.map((g, i) => new Batch(g, mats[i], { castShadow: true, receiveShadow: true, color: true }));
+    const ROCK_M = { x: [2.9, 2.7, 3.1, 2.8], z: [2.6, 2.9, 2.7, 3.0] };   // 各变体在 XZ 上的实际半径（makeRockGeo 后≈1）
     for (let i = 0; i < count; i++) {
       const a = rng() * Math.PI * 2;
       const r = 20 + Math.sqrt(rng()) * 95;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const w = surfaceWeights(x, z);
       if (w.h < WATER_LEVEL + 0.15) continue;
+      if (this.insideAnyFootprint(x, z, 0.5)) continue;
       const s = 0.25 + Math.pow(rng(), 2.4) * 2.6;
-      const y = w.h + s * 0.28;
+      // 压平底部后模型最低点约 -0.9，稍埋入地面，坡地也不会翘边悬空
+      const y = w.h + s * 0.62;
+      const sx = s * (0.8 + rng() * 0.6), sy = s * (0.6 + rng() * 0.4), sz = s * (0.8 + rng() * 0.6);
       const m = new THREE.Matrix4();
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * 0.5, rng() * 6.28, (rng() - 0.5) * 0.5));
-      m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s * (0.8 + rng() * 0.6), s * (0.6 + rng() * 0.4), s * (0.8 + rng() * 0.6)));
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * 0.22, rng() * 6.28, (rng() - 0.5) * 0.22));
+      m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sx, sy, sz));
       const shade = 0.85 + rng() * 0.3;
-      batches[i % 4].add(m, new THREE.Color(shade, shade, shade * 0.96));
-      if (s > 0.9) {
-        this.colliders.push({ cx: x, cz: z, yaw: 0, hx: s * 0.6, hz: s * 0.6, minY: y - s * 0.5, maxY: y + s * 0.55, step: true });
-        this.sdf.addSphere(x, y, z, s * 0.62, 0x6a6a62);
+      const vi = i % 4;
+      batches[vi].add(m, new THREE.Color(shade, shade, shade * 0.96));
+      // 碰撞体按真实椭球包裹：顶面 = 石头上表面，既能站上去也不会半身陷进石头里
+      const topY = y + sy * 0.80;
+      const rad = Math.max(sx, sz) * 0.78;
+      if (s > 0.75) {
+        this.colliders.push({
+          cx: x, cz: z, yaw: 0, hx: rad * 0.92, hz: rad * 0.92,
+          minY: w.h - 0.6, maxY: topY, step: true,
+        });
       }
+      this.sdf.addSphere(x, y, z, Math.max(sx, sy, sz) * 0.66, 0x6a6a62);
     }
     batches.forEach((b) => { const mesh = b.build('rocks'); if (mesh) this.root.add(mesh); });
   }
@@ -870,6 +975,7 @@ export class World {
       if (w.h < WATER_LEVEL + 0.6) continue;
       if (w.slope > 0.55) continue;
       if (w.road > 0.15) continue;
+      if (this.nearWires(x, z, 3.0)) continue;      // 树干不再穿过电线/横担
       if (this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r)) continue;
       const y = w.h - 0.15;
       const s = 0.7 + rng() * 0.7;

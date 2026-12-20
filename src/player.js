@@ -17,7 +17,7 @@ const P = {
   proneSpeed: 0.85,
   accel: 14,
   friction: 11,
-  jumpVel: 4.35,
+  jumpVel: 5.55,          // 起跳高度 ≈ 1.0 m，能跳上中等大小的石头
   gravity: 15.5,
   stepHeight: 0.55,
   radius: 0.34,
@@ -176,6 +176,7 @@ export class Player {
       let moved = false;
       for (const c of this.world.colliders) {
         if (c.maxY <= feet + P.stepHeight) continue;   // 低矮台阶/石头可以踩上去
+        if (c.step && feet > c.maxY - 0.34) continue;  // 跳起后脚已过石头顶面：可以落上去，不当作墙
         if (c.minY >= feet + h) continue;             // 在头顶之上
         const dx = this.pos.x - c.cx, dz = this.pos.z - c.cz;
         const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);

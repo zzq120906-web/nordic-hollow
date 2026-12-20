@@ -89,6 +89,16 @@ body.ready #hud{opacity:1}
 .btns button:hover{background:rgba(120,160,200,.14);color:#eaf4fb}
 .btns button.on{background:rgba(140,180,215,.22);border-color:rgba(190,220,240,.5);color:#fff}
 .s-note{margin-top:10px;font-size:9.5px;line-height:1.7;color:#67798a;letter-spacing:.04em}
+.s-group label.s-check{display:flex;align-items:center;gap:7px;margin:10px 0 0;font-size:10px;letter-spacing:.06em;
+  color:#9fb4c6;text-transform:none;cursor:pointer}
+.s-group label.s-check input{accent-color:#8fb6d6;width:12px;height:12px;cursor:pointer}
+.s-range{margin-top:2px}
+.s-range input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:2px;border-radius:2px;
+  background:rgba(170,200,225,.28);outline:none;cursor:pointer}
+.s-range input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;
+  background:#cfe4f3;border:1px solid rgba(255,255,255,.7);cursor:pointer}
+.s-range input[type=range]::-moz-range-thumb{width:11px;height:11px;border:1px solid #fff;border-radius:50%;background:#cfe4f3}
+#drawdist-val{color:#cfe4f3;letter-spacing:.06em}
 
 /* ---------------- 移动端 ---------------- */
 #mobile{display:none}
