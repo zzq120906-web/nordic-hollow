@@ -49,8 +49,9 @@ export class World {
     M.red = triMaterial('woodRed', 0.52, { roughness: 1.0, normalStrength: 1.0 });
     M.grey = triMaterial('woodGrey', 0.6, { roughness: 1.0 });
     M.greyDark = triMaterial('woodGrey', 0.5, { color: 0x9d968c, roughness: 1.0 });
-    M.floor = triMaterial('woodFloor', 0.42, { roughness: 0.95 });
-    M.stone = triMaterial('stone', 0.30, { roughness: 1.0 });
+    M.floor = triMaterial('woodFloor', 1.1, { roughness: 0.95, color: 0x9a8b76 });
+    M.stone = triMaterial('stone', 0.30, { roughness: 1.0, color: 0xa39d92 });
+    M.plinth = triMaterial('stone', 0.42, { roughness: 1.0, color: 0x6f6a61 });
     M.stoneBig = triMaterial('stone', 0.16, { roughness: 1.0 });
     M.plaster = triMaterial('plaster', 0.34, { roughness: 0.95 });
     M.roofRust = triMaterial('roof', 0.42, { roughness: 0.85, metalness: 0.25 });
@@ -62,8 +63,8 @@ export class World {
     M.hay = triMaterial('hay', 0.85, { roughness: 1.0, color: 0xd8c48a });
     M.rust = triMaterial('rust', 0.7, { roughness: 0.9, metalness: 0.4 });
     M.needles = new THREE.MeshStandardMaterial({ color: 0x2b3a24, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide, flatShading: false });
-    M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.30, roughness: 0.95, color: 0x8fae78 });
-    M.leaves = plainMaterial('leaves', { side: THREE.DoubleSide, alphaTest: 0.30, roughness: 0.92, color: 0xc9b268 });
+    M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.22, roughness: 0.95, color: 0x74955f });
+    M.leaves = plainMaterial('leaves', { side: THREE.DoubleSide, alphaTest: 0.20, roughness: 0.90, color: 0xc4a457 });
     M.glass = plainMaterial('glass', { roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, envMapIntensity: 1.4, depthWrite: false });
     M.dark = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.9 });
   }
@@ -247,8 +248,8 @@ export class World {
     const W = 16, D = 9, wallH = 3.95, ridgeH = 7.15;
     this.footprints.push({ x: px, z: pz, r: 12 });
 
-    // 石基
-    this.box(f, M.stone, 0, -0.15, 0, W + 0.7, 1.05, D + 0.7, { sdfColor: 0x5a5750 });
+    // 石基（向下加厚埋入地面，坡地上不会露出悬空空隙）
+    this.box(f, M.plinth, 0, -0.95, 0, W + 0.7, 2.7, D + 0.7, { sdfColor: 0x5a5750 });
     // 地板
     this.vis(f, M.floor, 0, 0.30, 0, W - 0.2, 0.10, D - 0.2);
 
@@ -376,7 +377,7 @@ export class World {
     const W = 11.5, D = 8.2, wallH = 5.9, ridgeH = 9.0;
     this.footprints.push({ x: px, z: pz, r: 10 });
 
-    this.box(f, M.stone, 0, -0.2, 0, W + 0.6, 1.0, D + 0.6, { sdfColor: 0x605c54 });
+    this.box(f, M.plinth, 0, -0.9, 0, W + 0.6, 2.5, D + 0.6, { sdfColor: 0x605c54 });
     this.vis(f, M.floor, 0, 0.28, 0, W - 0.5, 0.12, D - 0.5);
 
     const door = { u: -1.2, v: 1.30, w: 1.15, h: 2.35 };
@@ -473,31 +474,43 @@ export class World {
     return f;
   }
 
-  /** 抹灰墙（可开洞） */
+  /** 抹灰墙（可开洞）：按开口边界把墙切成竖直条带，每个条带再按遮挡范围扣洞
+   *  —— 旧实现「洞下方整片补墙」会在上下开口同位置时把门洞糊死（农舍进不去） */
   masonryWall(f, axis, line, from, to, base, height, thick, openings) {
     const mat = this.mats.plaster;
-    const segs = [];
-    const ops = openings.slice().sort((a, b) => a.u - b.u);
-    let cursor = from;
-    for (const op of ops) {
-      const a = op.u - op.w / 2, b = op.u + op.w / 2;
-      if (a > cursor) segs.push([cursor, a, base, height]);
-      // 洞下方
-      const lowH = (base + op.v - op.h / 2) - base;
-      if (lowH > 0.05) segs.push([a, b, base, lowH]);
-      // 洞上方
-      const topBase = base + op.v + op.h / 2;
-      const topH = base + height - topBase;
-      if (topH > 0.05) segs.push([a, b, topBase, topH]);
-      cursor = Math.max(cursor, b);
-    }
-    if (cursor < to) segs.push([cursor, to, base, height]);
-    for (const [a, b, bs, hh] of segs) {
-      const cu = (a + b) / 2, w = b - a;
-      if (axis === 'x') {
-        this.box(f, mat, cu, bs + hh / 2, line, w, hh, thick, { sdfColor: 0x9a9488, color: 0xf0ece4 });
-      } else {
-        this.box(f, mat, line, bs + hh / 2, cu, thick, hh, w, { sdfColor: 0x9a9488, color: 0xf0ece4 });
+    const ops = openings
+      .map((o) => ({ a: o.u - o.w / 2, b: o.u + o.w / 2, y0: o.v - o.h / 2, y1: o.v + o.h / 2 }))
+      .filter((o) => o.b > from + 0.001 && o.a < to - 0.001);
+    const xs = [from, to];
+    for (const o of ops) { xs.push(Math.max(from, o.a), Math.min(to, o.b)); }
+    xs.sort((p, q) => p - q);
+    for (let i = 0; i < xs.length - 1; i++) {
+      const x0 = xs[i], x1 = xs[i + 1];
+      if (x1 - x0 < 0.02) continue;
+      const cu = (x0 + x1) / 2;
+      // 这个条带内被哪些开口在竖直方向切掉（按 y 排序、合并）
+      const cuts = ops
+        .filter((o) => o.a <= x0 + 1e-3 && o.b >= x1 - 1e-3)
+        .map((o) => [Math.max(0, o.y0), Math.min(height, o.y1)])
+        .filter(([c0, c1]) => c1 > c0)
+        .sort((p, q) => p[0] - q[0]);
+      const solids = [];
+      let cur = 0;
+      for (const [c0, c1] of cuts) {
+        if (c1 <= cur) continue;
+        if (c0 > cur) solids.push([cur, c0]);
+        cur = Math.max(cur, c1);
+      }
+      if (cur < height) solids.push([cur, height]);
+      for (const [s0, s1] of solids) {
+        const hh = s1 - s0;
+        if (hh < 0.03) continue;
+        const cy = base + (s0 + s1) / 2;
+        if (axis === 'x') {
+          this.box(f, mat, cu, cy, line, x1 - x0, hh, thick, { sdfColor: 0x9a9488, color: 0xf0ece4 });
+        } else {
+          this.box(f, mat, line, cy, cu, thick, hh, x1 - x0, { sdfColor: 0x9a9488, color: 0xf0ece4 });
+        }
       }
     }
   }
@@ -559,6 +572,12 @@ export class World {
   /* =====================================================================
      栅栏 / 电线杆 / 杂物
      ===================================================================== */
+  /** 是否落在建筑脚印范围内（用于避免道具/栅栏/电线杆穿模进屋里） */
+  insideAnyFootprint(x, z, pad = 0) {
+    for (const fp of this.footprints) if (Math.hypot(x - fp.x, z - fp.z) < fp.r + pad) return true;
+    return false;
+  }
+
   fence(x1, z1, x2, z2, opts = {}) {
     const M = this.mats;
     const dx = x2 - x1, dz = z2 - z1;
@@ -571,6 +590,8 @@ export class World {
       const x = x1 + dx * t, z = z1 + dz * t;
       const y = terrainHeight(x, z);
       steps.push({ x, y, z });
+      // 落在建筑脚印里就直接空过去（避免栅栏从屋里穿出来）
+      if (this.insideAnyFootprint(x, z, 0.8)) continue;
       const lean = (this.rng() - 0.5) * (opts.lean ?? 0.14);
       const missing = this.rng() < 0.10;
       if (missing) continue;
@@ -584,6 +605,7 @@ export class World {
     for (let i = 0; i < steps.length - 1; i++) {
       const a = steps[i], b = steps[i + 1];
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      if (this.insideAnyFootprint(mx, mz, 0.4)) continue;
       const my = (a.y + b.y) / 2;
       const segLen = Math.hypot(b.x - a.x, b.z - a.z);
       const segYaw = Math.atan2(-(b.z - a.z), b.x - a.x);
@@ -602,7 +624,19 @@ export class World {
     const M = this.mats;
     const tops = [];
     for (let i = 0; i < points.length; i++) {
-      const [x, z] = points[i];
+      let [x, z] = points[i];
+      // 横担朝向：垂直于线路方向，电线正好压在横担两端
+      const nb = points[i + 1] || points[i - 1] || [x + 1, z];
+      const ndx = nb[0] - x, ndz = nb[1] - z;
+      const ndl = Math.hypot(ndx, ndz) || 1;
+      const npx = -ndz / ndl, npz = ndx / ndl;
+      // 落在建筑脚印里就把杆子沿垂线挪开，避免穿模进屋顶
+      if (this.insideAnyFootprint(x, z, 0.5)) {
+        for (const off of [3.2, -3.2, 5.8, -5.8, 8.4, -8.4]) {
+          const tx = x + npx * off, tz = z + npz * off;
+          if (!this.insideAnyFootprint(tx, tz, 0.5)) { x = tx; z = tz; break; }
+        }
+      }
       const y = terrainHeight(x, z);
       const h = 7.6;
       // 埋入地面 0.5m，坡地上不会出现悬空的杆底
@@ -613,11 +647,9 @@ export class World {
       this.batch(M.greyDark, 'pole').add(m);
       this.collider(x, y + h / 2, z, 0.13, h / 2, 0.13, 0);
       this.sdf.addCyl(x, z, x, z, y - 0.3, y + h, 0.16, 0.12, 0x4a4038);
-      // 横担朝向：垂直于线路方向，电线正好压在横担两端
-      const nb = points[i + 1] || points[i - 1] || [x + 1, z];
-      const dx = nb[0] - x, dz = nb[1] - z;
-      const dl = Math.hypot(dx, dz) || 1;
-      const px = -dz / dl, pz = dx / dl;
+      const dx = ndx, dz = ndz;
+      const dl = ndl;
+      const px = npx, pz = npz;
       const armRot = Math.atan2(-pz, px);
       for (const hy of [h - 0.55, h - 1.15]) {
         const m2 = new THREE.Matrix4();
@@ -844,7 +876,7 @@ export class World {
       const m = new THREE.Matrix4();
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rng() * 6.28, (rng() - 0.5) * 0.05));
       m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * (0.9 + rng() * 0.3), s));
-      const isBirch = r < 55 && rng() < 0.28;
+      const isBirch = r < 60 && rng() < 0.34;
       if (isBirch) {
         const b = birchBatches[Math.floor(rng() * birchBatches.length)];
         b.trunk.add(m); b.leaves.add(m);
@@ -858,8 +890,8 @@ export class World {
       else this.sdf.addCyl(x, z, x, z, y + 5 * s, y + 9 * s, 2.0 * s, 0.8 * s, 0x4a3a20);
       placed++;
     }
-    // 枯树
-    for (let i = 0; i < 3; i++) {
+    // 枯树：全部去掉（用户明确反馈不要"没叶子的枯树"）
+    for (let i = 0; i < 0; i++) {
       const x = -24 + rng() * 10, z = 4 + rng() * 10;
       const y = terrainHeight(x, z);
       const m = new THREE.Matrix4();
@@ -1026,3 +1058,7 @@ export class World {
     return h;
   }
 }
+
+
+
+

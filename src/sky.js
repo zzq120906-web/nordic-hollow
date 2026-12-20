@@ -69,13 +69,13 @@ const WEATHERS = {
   clear: {
     label: '晴间多云',
     sunColor: new THREE.Color(1.0, 0.94, 0.84),
-    sunIntensity: 5.2,
+    sunIntensity: 3.9,
     zenith: new THREE.Color(0.085, 0.215, 0.55),
     horizon: new THREE.Color(0.72, 0.80, 0.90),
     ground: new THREE.Color(0.11, 0.115, 0.10),
     cloud: 0.34,
     haze: 0.12,
-    fogDensity: 0.0058,
+    fogDensity: 0.0032,
     fogColor: new THREE.Color(0.68, 0.76, 0.88),
     envIntensity: 1.15,
     wetness: 0.25,
@@ -92,7 +92,7 @@ const WEATHERS = {
     ground: new THREE.Color(0.10, 0.105, 0.095),
     cloud: 0.94,
     haze: 0.42,
-    fogDensity: 0.0092,
+    fogDensity: 0.0042,
     fogColor: new THREE.Color(0.62, 0.665, 0.70),
     envIntensity: 1.05,
     wetness: 0.62,
@@ -109,7 +109,7 @@ const WEATHERS = {
     ground: new THREE.Color(0.10, 0.10, 0.10),
     cloud: 1.0,
     haze: 0.95,
-    fogDensity: 0.0245,
+    fogDensity: 0.0085,
     fogColor: new THREE.Color(0.70, 0.735, 0.765),
     envIntensity: 0.9,
     wetness: 0.8,
@@ -126,7 +126,7 @@ const WEATHERS = {
     ground: new THREE.Color(0.085, 0.09, 0.085),
     cloud: 1.0,
     haze: 0.62,
-    fogDensity: 0.0155,
+    fogDensity: 0.0062,
     fogColor: new THREE.Color(0.55, 0.59, 0.635),
     envIntensity: 0.85,
     wetness: 1.0,
@@ -325,3 +325,4 @@ export class SkySystem {
   get rainAmount() { return this.state.rain; }
   get exposure() { return this.state.exposure; }
 }
+

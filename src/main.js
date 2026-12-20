@@ -12,10 +12,10 @@ import { Particles } from './utils.js';
    ===================================================================== */
 
 const TIERS = {
-  low: { label: '低', pixelRatio: 0.68, shadowSize: 1024, grassCount: 12000, grassRadius: 30, sdfRes: 176, waterSteps: 22, taa: false, bloom: 0.22, shadows: true, ssao: false },
-  medium: { label: '中', pixelRatio: 0.85, shadowSize: 2048, grassCount: 26000, grassRadius: 38, sdfRes: 224, waterSteps: 32, taa: true, bloom: 0.28, shadows: true, ssao: true },
-  high: { label: '高', pixelRatio: 1.0, shadowSize: 4096, grassCount: 46000, grassRadius: 44, sdfRes: 272, waterSteps: 42, taa: true, bloom: 0.30, shadows: true, ssao: true },
-  ultra: { label: '极致', pixelRatio: 1.3, shadowSize: 4096, grassCount: 68000, grassRadius: 50, sdfRes: 320, waterSteps: 52, taa: true, bloom: 0.32, shadows: true, ssao: true },
+  low: { label: '低', pixelRatio: 0.66, shadowSize: 1024, grassCount: 9000, grassRadius: 28, sdfRes: 160, waterSteps: 18, taa: false, bloom: 0.22, shadows: true, ssao: false },
+  medium: { label: '中', pixelRatio: 0.80, shadowSize: 2048, grassCount: 20000, grassRadius: 36, sdfRes: 200, waterSteps: 26, taa: true, bloom: 0.28, shadows: true, ssao: true },
+  high: { label: '高', pixelRatio: 0.95, shadowSize: 3072, grassCount: 32000, grassRadius: 42, sdfRes: 240, waterSteps: 32, taa: true, bloom: 0.30, shadows: true, ssao: true },
+  ultra: { label: '极致', pixelRatio: 1.15, shadowSize: 4096, grassCount: 44000, grassRadius: 48, sdfRes: 280, waterSteps: 38, taa: true, bloom: 0.32, shadows: true, ssao: true },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -217,6 +217,7 @@ async function init() {
   state.running = true;
   requestAnimationFrame(loop);
   checkAutoQuality();
+  syncTierUI();
   if (window.__diagPut) window.__diagPut('READY fps-ready');
 
   // 调试 / 自动化测试入口（不影响正常游玩）
@@ -280,6 +281,7 @@ const keys = new Set();
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab') { e.preventDefault(); toggleSettings(); return; }
+  if (e.code === 'KeyP') { e.preventDefault(); if (state.started) { setPaused(!state.paused); if (!state.paused) { try { canvas.requestPointerLock(); } catch (err) {} } } return; }
   if (e.code === 'F1') { e.preventDefault(); state.stats = !state.stats; updateHudVisibility(); return; }
   if (state.paused) return;
   if (keys.has(e.code)) return;
@@ -326,7 +328,12 @@ window.addEventListener('mouseup', () => { state.dragLook = false; });
 document.addEventListener('pointerlockchange', () => {
   const wasLocked = state.locked;
   state.locked = document.pointerLockElement === canvas;
-  if (!state.locked && wasLocked && !input.usingTouch && state.started) setPaused(true);
+  // Esc 由浏览器接管（退出指针锁定）：这里不再弹暂停遮罩，改成"按住左键拖动环视"，
+  // 避免与浏览器的 Esc 交互打架；需要暂停请按 P。
+  if (!state.locked && wasLocked && !input.usingTouch && state.started) {
+    state.dragLook = true;
+    showDragHint();
+  }
 });
 document.addEventListener('pointerlockerror', () => {
   state.locked = false;
@@ -454,10 +461,22 @@ function cycleQuality() {
 function setQuality(tier) {
   if (!TIERS[tier] || tier === state.tier) return;
   store.set('nr.tier', tier);
+  // 立刻给出反馈（设置面板高亮 + HUD 标签），随后重建植被与光追体素
+  state.tier = tier;
+  syncTierUI();
+  const note = $('perf-note');
+  if (note) { note.textContent = '正在切换到「' + TIERS[tier].label + '」画质，页面将重新加载…'; note.classList.add('show'); }
   // 显式把 tier 写进 URL（init 会再把它清掉并落到 localStorage），避免被旧参数压回原档
   const qp = new URLSearchParams(location.search);
   qp.set('tier', tier);
-  location.replace(location.pathname + '?' + qp.toString());
+  setTimeout(() => { location.replace(location.pathname + '?' + qp.toString()); }, 220);
+}
+
+/* 档位 UI 同步：设置面板高亮 + HUD 标签（必须在 init 拿到真实档位之后调用一次） */
+function syncTierUI() {
+  const q = $('quality-tag');
+  if (q) q.textContent = TIERS[state.tier].label;
+  document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === state.tier));
 }
 
 /* ---------------- 设置面板 ---------------- */
@@ -553,7 +572,7 @@ function renderFrame(dt) {
     dt,
     taa: state.quality.taa,
     exposure: sky.exposure,
-    bloom: state.quality.bloom,
+    bloom: window.__bloom !== undefined ? window.__bloom : state.quality.bloom,
     bloomThreshold: 1.05,
     vignette: 0.3,
     grain: 0.016,

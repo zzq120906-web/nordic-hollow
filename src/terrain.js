@@ -183,7 +183,7 @@ export function surfaceWeights(x, z) {
   const sum = mud + rock + snow;
   if (sum > 0.92) { const k = 0.92 / sum; mud *= k; rock *= k; snow *= k; }
   const grass = clamp(1 - mud - rock - snow, 0, 1);
-  return { h, slope, mud, rock, snow, grass, road: roadW, wet: clamp(lowWet * 0.8 + roadW * 0.35, 0, 1) };
+  return { h, slope, mud, rock, snow, grass, road: roadW, wet: clamp(lowWet * 0.8 + roadW * 0.10, 0, 1) };
 }
 const _tmpN = new THREE.Vector3();
 
@@ -281,11 +281,13 @@ export function createTerrain() {
 
 export function createTerrainMaterial(maskTex) {
   const tMud = texMud(), tGrass = texGrassGround(), tRock = texRock(), tSnow = texSnow();
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 1.0,
     metalness: 0.0,
     dithering: true,
+    envMapIntensity: 0.5,
+    specularIntensity: 0.35,
   });
   mat.userData.uniforms = {
     uMask: { value: maskTex },
@@ -303,6 +305,8 @@ export function createTerrainMaterial(maskTex) {
     uSnowR: { value: tSnow.roughnessMap },
     uWaterY: { value: WATER_LEVEL },
     uWetness: { value: 0.6 },
+    uDetailN: { value: 1.0 },
+    uDbg: { value: 0.0 },
     uTime: { value: 0 },
   };
   const U = mat.userData.uniforms;
@@ -321,9 +325,10 @@ export function createTerrainMaterial(maskTex) {
         varying vec3 vWPos; varying vec3 vWNrm;
         uniform sampler2D uMask, uMud, uMudN, uMudR, uGrass, uGrassN, uGrassR;
         uniform sampler2D uRock, uRockN, uRockR, uSnow, uSnowN, uSnowR;
-        uniform float uWaterY, uWetness, uTime;
+        uniform float uWaterY, uWetness, uTime, uDetailN, uDbg;
+        vec3 gAlb = vec3(1.0);
         ${NOISE_GLSL}
-        vec4 terrainSplat(vec2 wxz, out float rough, out vec2 nxy){
+        vec4 terrainSplat(vec2 wxz, out float rough, out vec2 nxy, out vec4 wts){
           vec4 m = texture2D(uMask, wxz / ${WORLD_SIZE.toFixed(1)} + 0.5);
           // 细节扰动，打散贴图边界
           float d1 = tn_fbm(wxz * 0.55) - 0.5;
@@ -345,6 +350,13 @@ export function createTerrainMaterial(maskTex) {
           cRock.rgb  *= 0.86 + 0.28 * texture2D(uRock,  wxz * 0.05).rgb;
 
           vec4 albedo = cMud * mud + cGrass * grass + cRock * rock + cSnow * snow;
+          // 泥地被太阳直射时容易曝成白片：压暗一档，并让车辙/路面更沉
+          albedo.rgb *= mix(1.0, 0.86, mud * 0.85);
+          // 土路：在泥地贴图上做"被踩实的干土"提亮，保持贴图连续性，不再刷一条平滑色带
+          float roadW = clamp(m.a, 0.0, 1.0);
+          vec3 roadTint = albedo.rgb * vec3(1.22, 1.12, 1.02)
+            * (0.85 + 0.42 * texture2D(uMud, wxz * 2.6).r);
+          albedo.rgb = mix(albedo.rgb, roadTint, roadW * 0.85);
           vec2 nMud = texture2D(uMudN, wxz * 0.62).xy * 2.0 - 1.0;
           vec2 nGr  = texture2D(uGrassN, wxz * 0.85).xy * 2.0 - 1.0;
           vec2 nRk  = texture2D(uRockN, wxz * 0.22).xy * 2.0 - 1.0;
@@ -360,37 +372,47 @@ export function createTerrainMaterial(maskTex) {
           float rRk  = texture2D(uRockR, wxz * 0.22).g;
           float rSn  = texture2D(uSnowR, wxz * 0.42).g;
           rough = rMud * mud + rGr * grass + rRk * rock + rSn * snow;
+          wts = vec4(mud, grass, rock, snow);
 
           // 潮湿：靠近水面/水坑的位置变光滑，局部积水
           float wet = smoothstep(1.15, 0.05, vWPos.y - uWaterY) * uWetness;
           float puddle = smoothstep(0.62, 0.78, tn_fbm(wxz * 0.42 + 3.1) * 0.8 + 0.1)
                        * smoothstep(0.9, 0.25, vWPos.y - uWaterY) * uWetness;
           wet = max(wet, puddle * 0.85);
-          albedo.rgb *= mix(1.0, 0.78, wet * 0.8);
-          rough = mix(rough, 0.18, clamp(wet, 0.0, 0.9));
+          albedo.rgb *= mix(1.0, 0.72, wet * 0.8);
+          rough = mix(rough, 0.62, clamp(wet, 0.0, 1.0));
           return vec4(albedo.rgb, clamp(wet, 0.0, 1.0));
         }`)
       .replace('#include <map_fragment>', `
-        float tRough; vec2 tN;
+        float tRough; vec2 tN; vec4 tW;
         float tWet0;
         {
-          vec4 sp = terrainSplat(vWPos.xz, tRough, tN);
+          vec4 sp = terrainSplat(vWPos.xz, tRough, tN, tW);
           diffuseColor.rgb *= sp.rgb;
+          gAlb = diffuseColor.rgb;
           tWet0 = sp.a;
+          if (uDbg > 0.5 && uDbg < 1.5) diffuseColor.rgb = vec3(tW.r);
+          else if (uDbg > 1.5 && uDbg < 2.5) diffuseColor.rgb = vec3(tW.g);
+          else if (uDbg > 2.5 && uDbg < 3.5) diffuseColor.rgb = vec3(tW.b);
+          else if (uDbg > 3.5 && uDbg < 4.5) diffuseColor.rgb = vec3(1.0 - tW.r - tW.g - tW.b);
+          else if (uDbg > 4.5 && uDbg < 5.5) diffuseColor.rgb = sp.rgb;
+          else if (uDbg > 5.5) diffuseColor.rgb = vec3(tRough);
         }`)
       .replace('#include <roughnessmap_fragment>', `
-        float roughnessFactor = tRough;`)
+        float roughnessFactor = clamp(tRough, 0.80, 1.0);`)
       .replace('#include <normal_fragment_maps>', `
         {
           vec3 geoN = normalize(vWNrm);
           vec3 T = normalize(vec3(1.0, 0.0, 0.0) - geoN * geoN.x + vec3(0.0001));
           vec3 B = normalize(cross(geoN, T));
-          vec3 wn = normalize(geoN + (T * tN.x + B * tN.y) * 0.85);
+          vec3 wn = normalize(geoN + (T * tN.x + B * tN.y) * 0.85 * uDetailN);
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
         }`)
       .replace('#include <dithering_fragment>', `
-        #include <dithering_fragment>`);
+        #include <dithering_fragment>
+        if (uDbg > 6.5 && uDbg < 7.5) gl_FragColor = vec4(gAlb, 1.0);`);
   };
   mat.customProgramCacheKey = () => 'terrain-splat-v1';
   return mat;
 }
+

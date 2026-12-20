@@ -250,29 +250,31 @@ export function makePine(rng, height = 12) {
         new THREE.Vector3(ex, ey, ez), 0.075, 0.012, 3
       );
       if (bg) trunkParts.push(bg);
-      // 针叶卡片：沿枝条方向铺 2~3 张，小尺寸（避免近看是大绿板），带下倾
-      const cw = len * (0.52 + rng() * 0.16);
-      const chh = 0.34 + len * 0.24;
-      const m = new THREE.Matrix4();
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a, -droop * 1.15, 'YXZ'));
-      m.compose(
-        new THREE.Vector3(bx0 + dirX * len * 0.42, ly - len * droop * 0.42, bz0 + dirZ * len * 0.42),
-        q, new THREE.Vector3(1, 1, 1)
-      );
-      cardParts.push(cardGeo(cw, chh, m));
-      const q2 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a + 1.05, -droop, 'YXZ'));
-      const m2 = new THREE.Matrix4().compose(
-        new THREE.Vector3(bx0 + dirX * len * 0.72, ly - len * droop * 0.7, bz0 + dirZ * len * 0.72),
-        q2, new THREE.Vector3(1, 1, 1)
-      );
-      cardParts.push(cardGeo(cw * 0.8, chh * 0.94, m2));
-      if (rng() < 0.62) {
-        const q3 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, -a - 0.9, -droop * 0.7, 'YXZ'));
-        const m3 = new THREE.Matrix4().compose(
-          new THREE.Vector3(bx0 + dirX * len * 0.9, ly - len * droop * 0.85, bz0 + dirZ * len * 0.9),
-          q3, new THREE.Vector3(1, 1, 1)
-        );
-        cardParts.push(cardGeo(cw * 0.68, chh * 0.78, m3));
+      // 针叶：沿枝条 3 段 × 每段一对交叉卡，形成有体积的簇（不是一块大绿板）
+      const seg = [
+        { t: 0.40, w: 0.40, h: 0.30 },
+        { t: 0.68, w: 0.36, h: 0.27 },
+        { t: 0.90, w: 0.30, h: 0.23 },
+      ];
+      for (const sg of seg) {
+        const cw = len * (sg.w + rng() * 0.07);
+        const chh = 0.26 + len * sg.h;
+        const px = bx0 + dirX * len * sg.t;
+        const py = ly - len * droop * sg.t;
+        const pz = bz0 + dirZ * len * sg.t;
+        // 两张交叉卡（相差 ~90°），再叠一张略小、俯仰不同的卡
+        for (let ci = 0; ci < 3; ci++) {
+          const yaw = -a + ci * (Math.PI / 3) + (rng() - 0.5) * 0.5;
+          const pitch = -droop * (0.9 + rng() * 0.5) + (rng() - 0.5) * 0.35;
+          const roll = (rng() - 0.5) * 0.9;
+          const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
+          const mm = new THREE.Matrix4().compose(
+            new THREE.Vector3(px + (rng() - 0.5) * 0.12, py + (rng() - 0.5) * 0.1, pz + (rng() - 0.5) * 0.12),
+            qq, new THREE.Vector3(1, 1, 1)
+          );
+          const k = ci === 2 ? 0.78 : 1.0;
+          cardParts.push(cardGeo(cw * k, chh * k, mm));
+        }
       }
     }
   }
@@ -323,8 +325,8 @@ export function makeBirch(rng, height = 10) {
           0.012, 0.004, 3
         );
         if (tg) trunkParts.push(tg);
-        // 秋叶簇：枝梢一圈 2~3 张叶片卡，尺寸 0.5~0.95m，形成真正的树冠
-        const clusters = 2 + (rng() < 0.4 ? 1 : 0);
+        // 秋叶簇：枝梢一圈 3~4 张叶片卡，尺寸 0.5~0.95m，形成真正的树冠
+        const clusters = 3 + (rng() < 0.45 ? 1 : 0);
         for (let c = 0; c < clusters; c++) {
           const ll = 0.52 + rng() * 0.42;
           const lx = ex + (rng() - 0.5) * 0.36;
@@ -341,7 +343,7 @@ export function makeBirch(rng, height = 10) {
   }
 
   // 树冠补叶：上部 1/3 再铺一圈叶片卡，避免"白杆 + 几颗红点"
-  const crownN = 16;
+  const crownN = 28;
   for (let k = 0; k < crownN; k++) {
     const t = 0.62 + rng() * 0.36;
     const a = rng() * Math.PI * 2;

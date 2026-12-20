@@ -346,10 +346,10 @@ export function texMud() {
     const clumps = pfbm(u * 14, v * 14, 4, 16, 0.55);
     const stones = smoothstep(0.72, 0.86, pfbm(u * 22 + 5, v * 22 + 3, 3, 32, 0.5) * 0.5 + 0.5);
     const grit = pfbm(u * 90, v * 90, 2, 128, 0.5);
-    let c = 0.185 + n * 0.135 + clumps * 0.075 + (grit - 0.5) * 0.09;
-    p.r = c * 1.10 + stones * 0.16;
-    p.g = c * 0.96 + stones * 0.155;
-    p.b = c * 0.82 + stones * 0.145;
+    let c = 0.075 + n * 0.065 + clumps * 0.042 + (grit - 0.5) * 0.05;
+    p.r = c * 1.12 + stones * 0.095;
+    p.g = c * 0.97 + stones * 0.092;
+    p.b = c * 0.82 + stones * 0.086;
     p.h = 0.5 + n * 0.4 + clumps * 0.28 + stones * 0.3 + (grit - 0.5) * 0.35;
     p.rough = 0.72 + clumps * 0.16 - stones * 0.08;
   }, { normalStrength: 5.0 });
@@ -422,23 +422,24 @@ export function texGlass() {
 /** 针叶（alpha 贴图，用于松树） */
 export function texPineNeedles() {
   if (_cache.has('pineNeedles')) return _cache.get('pineNeedles');
-  const S = 256, data = new Uint8Array(S * S * 4);
+  const S = 512, data = new Uint8Array(S * S * 4);
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       const u = x / S, v = y / S;
       // 若干从中心向外辐射的枝条
       const ang = Math.atan2(v - 0.5, u - 0.5);
       const rad = Math.hypot(u - 0.5, v - 0.5);
-      const branch = Math.abs(Math.sin(ang * 7.0 + pnoise(Math.cos(ang * 3) * 3, Math.sin(ang * 3) * 3, 16) * 2.0));
-      const along = smoothstep(0.0, 0.06, rad) * smoothstep(0.5, 0.24, rad);
-      // 针叶：高频细纹
-      const needles = pfbm(Math.cos(ang) * rad * 34, Math.sin(ang) * rad * 34 + rad * 8, 3, 64, 0.5);
-      const a = clamp01(along * (0.35 + branch * 0.9) * (0.55 + Math.abs(needles) * 1.5) - 0.12);
-      const shade = 0.55 + needles * 0.35 + branch * 0.2;
+      const branch = Math.abs(Math.sin(ang * 9.0 + pnoise(Math.cos(ang * 3) * 3, Math.sin(ang * 3) * 3, 16) * 2.0));
+      const along = smoothstep(0.0, 0.05, rad) * smoothstep(0.5, 0.30, rad);
+      // 针叶：高频细纹（成对短针，近看能看清一根根）
+      const needles = pfbm(Math.cos(ang) * rad * 58, Math.sin(ang) * rad * 58 + rad * 10, 3, 128, 0.55);
+      const fine = pfbm(u * 150, v * 150, 2, 64, 0.5);
+      const a = clamp01(along * (0.30 + branch * 0.95) * (0.50 + Math.abs(needles) * 1.8 + Math.abs(fine) * 0.35) - 0.10);
+      const shade = 0.55 + needles * 0.40 + branch * 0.22 + fine * 0.10;
       const i = (y * S + x) * 4;
-      data[i] = clamp01(0.055 * shade) * 255;
-      data[i + 1] = clamp01(0.115 * shade) * 255;
-      data[i + 2] = clamp01(0.055 * shade) * 255;
+      data[i] = clamp01(0.085 * shade) * 255;
+      data[i + 1] = clamp01(0.165 * shade) * 255;
+      data[i + 2] = clamp01(0.080 * shade) * 255;
       data[i + 3] = a * 255;
     }
   }

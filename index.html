@@ -52,7 +52,7 @@
   <div class="start-inner">
     <h2 id="start-title">点击进入</h2>
     <p class="hint desk-only">鼠标环视 · WASD 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃/翻越</p>
-    <p class="hint desk-only dim">Esc 释放鼠标 · Tab 设置 · Q 切换天气 · R 重开</p>
+    <p class="hint desk-only dim">P 暂停/继续 · Tab 设置 · Q 切换天气 · R 重开 · Esc 释放鼠标后按住左键拖动环视</p>
     <p class="hint touch-only">左摇杆移动 · 右侧滑动环视 · 按住「跑」加速</p>
     <p class="hint touch-only dim">蹲 / 趴 / 跳 在右下角 · 点齿轮可调画质</p>
     <p class="hint dim" id="start-hint" hidden></p>
@@ -87,7 +87,7 @@
         <span class="lbl">体力</span><span id="stamina-num">100</span>
       </div>
     </div>
-    <div class="keys-hint">WASD 移动 · Shift 奔跑 · C 蹲 · Z 趴 · Space 跳跃/翻越 · Tab 设置</div>
+    <div class="keys-hint">WASD 移动 · Shift 奔跑 · C 蹲 · Z 趴 · Space 跳跃/翻越 · P 暂停 · Tab 设置</div>
   </div>
   <div id="perf-note"></div>
 </div>
@@ -125,7 +125,7 @@
   </div>
   <div class="s-group">
     <label>操作</label>
-    <p class="s-note">WASD / 方向键 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃与翻越<br />Q 循环天气 · E 循环画质 · R 回到出生点 · F1 统计</p>
+    <p class="s-note">WASD / 方向键 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃与翻越<br />P 暂停 / 继续 · Q 循环天气 · E 循环画质 · R 回到出生点 · F1 统计<br />Esc 是浏览器保留键：会释放鼠标，之后按住左键拖动即可环视</p>
   </div>
 </div>
 
@@ -146,7 +146,7 @@
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
     var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=53df15dc';
+    var APP = './src/app.min.js?v=6635bce9';
     var TOTAL_FALLBACK = 639516;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
@@ -191,7 +191,7 @@
     }, 30000);
   })();
 </script>
-<script type="module" src="./src/app.min.js?v=53df15dc"
+<script type="module" src="./src/app.min.js?v=6635bce9"
         onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>
