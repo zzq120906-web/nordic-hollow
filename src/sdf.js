@@ -363,6 +363,8 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         float depth = uWaterY - terrainY;
         // 只有真正积水（深于 12cm）才出水，低洼湿地不会糊成一层灰膜
         if (depth <= 0.12) discard;
+        // 带噪声的等效水深：让浅滩/岸线的等值线不再是世界空间里的直线
+        float depN = depth + (tn_fbm(vWPos.xz * 0.85) - 0.5) * 0.24 + (tn_fbm(vWPos.xz * 3.1) - 0.5) * 0.06;
 
         vec3 V = normalize(cameraPosition - vWPos);
         // 细微波纹
@@ -381,8 +383,10 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         {
           float nA = tn_fbm(vWPos.xz * 0.72 + 7.0);
           float nB = tn_fbm(vWPos.xz * 0.72 + 31.0);
-          float kd = smoothstep(7.0, 42.0, dist);
-          N = normalize(N + vec3((nA - 0.5) * 0.42, 0.0, (nB - 0.5) * 0.42) * kd);
+          float kd = smoothstep(4.0, 26.0, dist);
+          float nC = tn_fbm(vWPos.xz * 4.3 + 17.0);
+          float nD = tn_fbm(vWPos.xz * 4.3 + 53.0);
+          N = normalize(N + vec3((nA - 0.5) * 0.42 + (nC - 0.5) * 0.30, 0.0, (nB - 0.5) * 0.42 + (nD - 0.5) * 0.30) * kd);
         }
 
         float ndv = max(dot(N, V), 0.0);
@@ -396,13 +400,17 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         vec3 reflCol;
         vec3 skRaw = skySample(refl);
         float skLum = dot(skRaw, vec3(0.299, 0.587, 0.114));
-        vec3 skyDim = mix(skRaw, vec3(skLum), 0.30) * vec3(0.60, 0.68, 0.80);
+        vec3 skyDim = mix(skRaw, vec3(skLum), 0.34) * vec3(0.46, 0.53, 0.64);
         if (th > 0.0) {
           // 命中真实几何（树/建筑/岸）：清晰的镜面反射
           vec3 n2 = sdfNormal(hitP);
           reflCol = shadeHit(hitP, n2, refl) * 1.00;
           // 朝上的平地/雪坡反射很弱（粗糙散射），否则岸边雪地会在水里糊成一块白板
-          reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
+reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
+          // 体素代理的「竖直面」几乎都是地形落差的假坡度，照着它渲会在地平线附近
+          // 切出一块带直边的亮斑：这类不可靠命中直接淡回天空
+          float vert = 1.0 - smoothstep(0.28, 0.72, abs(n2.y));
+          reflCol = mix(reflCol, skyDim, vert * 0.85);
           // 粗糙水面：混一点天空，打散硬接缝
           reflCol = mix(reflCol, skyDim, 0.22);
           float f = 1.0 - exp(-pow(uFogDensity * th * 1.35, 2.0));
@@ -424,9 +432,9 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         {
           float rl2 = dot(reflCol, vec3(0.299, 0.587, 0.114));
           reflCol = mix(vec3(rl2), reflCol, 0.40);
-          reflCol = min(reflCol, vec3(0.34));
+          reflCol = reflCol / (1.0 + max(reflCol - 0.26, 0.0) * 1.5);
         }
-        reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.30);
+        reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.20);
 
         // 折射：按水深估算水底颜色（避免体素代理造成的色带）
         float dn = clamp(depth, 0.0, 6.0);
@@ -454,7 +462,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         col = mix(col, waterCol, 0.28);
 
         // 浅滩：靠近岸线时把水色混向"湿泥"，让水陆交界是一条渐变的湿痕
-        float shallow = 1.0 - smoothstep(0.0, 0.85, depth);
+        float shallow = 1.0 - smoothstep(0.0, 0.85, depN);
         vec3 wetMud = vec3(0.080, 0.072, 0.058) * (0.62 + 0.5 * max(uSunDir.y, 0.0));
         col = mix(col, wetMud, shallow * 0.72);
 
@@ -467,7 +475,6 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
 
         // 水深不足就完全不出水面：低洼旱地不再被水面平面覆盖。
         // 淡入区间拉长，让水/岸的交界是一条湿痕而不是硬切的分界线
-        float depN = depth + (tn_fbm(vWPos.xz * 0.85) - 0.5) * 0.14;
         float alpha = smoothstep(0.10, 0.70, depN) * (0.92 + 0.08 * smoothstep(0.4, 1.6, depth));
         // 水域遮罩：只有水塘/沼地范围出水
         float mK = 0.0;
