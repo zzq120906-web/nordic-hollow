@@ -218,6 +218,7 @@ async function init() {
   requestAnimationFrame(loop);
   checkAutoQuality();
   syncTierUI();
+  window.__booted = true;
   if (window.__diagPut) window.__diagPut('READY fps-ready');
 
   // 调试 / 自动化测试入口（不影响正常游玩）

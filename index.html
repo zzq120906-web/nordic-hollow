@@ -146,8 +146,8 @@
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
     var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=0951a6ac';
-    var TOTAL_FALLBACK = 639516;
+    var APP = './src/app.min.js?v=1c3a068f';
+    var TOTAL_FALLBACK = 655316;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
       if (bar && pct != null) bar.style.width = (pct * 100).toFixed(1) + '%';
@@ -170,6 +170,7 @@
     fetch(APP, { cache: 'force-cache' }).then(function (res) {
       if (!res.ok || !res.body) { show('初始化…', 0.02); return; }
       var total = Number(res.headers.get('content-length')) || TOTAL_FALLBACK;
+      window.__dlStart = Date.now();
       var reader = res.body.getReader();
       var got = 0;
       var pump = function () {
@@ -183,15 +184,18 @@
       };
       return pump();
     }).catch(function () { show('初始化…', 0.02); });
-    // 看门狗：主包没起来就给出可点的出口
+    // 看门狗：真正卡死（主包没起来）才给出口；下载慢时不误报
     setTimeout(function () {
       var done = document.getElementById('loading');
       if (!done || done.classList.contains('done')) return;
-      if (!window.__game) window.__appBusted('加载超时（30s）· 请检查网络后重试');
-    }, 30000);
+      if (window.__game || window.__booted) return;
+      window.__appBusted('引擎仍在下载（当前网络较慢）· 已等待 100 秒，可点此重试');
+    }, 100000);
   })();
 </script>
-<script type="module" src="./src/app.min.js?v=0951a6ac"
+<script type="module" src="./src/app.min.js?v=1c3a068f"
         onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>
+
+
