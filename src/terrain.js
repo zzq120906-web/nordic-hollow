@@ -375,12 +375,12 @@ export function createTerrainMaterial(maskTex) {
           wts = vec4(mud, grass, rock, snow);
 
           // 潮湿：靠近水面/水坑的位置变光滑，局部积水
-          float wet = smoothstep(1.60, 0.05, vWPos.y - uWaterY) * uWetness;
+          float wet = smoothstep(2.30, 0.05, vWPos.y - uWaterY) * uWetness;
           float puddle = smoothstep(0.62, 0.78, tn_fbm(wxz * 0.42 + 3.1) * 0.8 + 0.1)
                        * smoothstep(0.9, 0.25, vWPos.y - uWaterY) * uWetness;
           wet = max(wet, puddle * 0.85);
-          albedo.rgb *= mix(1.0, 0.70, wet * 0.85);
-          rough = mix(rough, 0.72, clamp(wet, 0.0, 1.0));
+          albedo.rgb *= mix(1.0, 0.82, wet * 0.80);
+          rough = mix(rough, 0.80, clamp(wet, 0.0, 1.0));
           return vec4(albedo.rgb, clamp(wet, 0.0, 1.0));
         }`)
       .replace('#include <map_fragment>', `

@@ -347,7 +347,7 @@ export function texMud() {
     const clumps = pfbm(u * 14, v * 14, 4, 16, 0.55);
     const stones = smoothstep(0.74, 0.88, pfbm(u * 46 + 5, v * 46 + 3, 3, 32, 0.5) * 0.5 + 0.5);
     const grit = pfbm(u * 90, v * 90, 2, 128, 0.5);
-    let c = 0.13 + n * 0.075 + clumps * 0.045 + (grit - 0.5) * 0.05;
+    let c = 0.155 + n * 0.085 + clumps * 0.05 + (grit - 0.5) * 0.05;
     p.r = c * 1.12 + stones * 0.05;
     p.g = c * 0.97 + stones * 0.048;
     p.b = c * 0.82 + stones * 0.044;
