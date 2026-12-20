@@ -69,7 +69,7 @@ const WEATHERS = {
   clear: {
     label: '晴间多云',
     sunColor: new THREE.Color(1.0, 0.94, 0.84),
-    sunIntensity: 3.9,
+    sunIntensity: 4.7,
     zenith: new THREE.Color(0.085, 0.215, 0.55),
     horizon: new THREE.Color(0.72, 0.80, 0.90),
     ground: new THREE.Color(0.11, 0.115, 0.10),
@@ -325,4 +325,5 @@ export class SkySystem {
   get rainAmount() { return this.state.rain; }
   get exposure() { return this.state.exposure; }
 }
+
 

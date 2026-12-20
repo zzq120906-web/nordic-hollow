@@ -249,9 +249,9 @@ export class World {
     this.footprints.push({ x: px, z: pz, r: 12 });
 
     // 石基（向下加厚埋入地面，坡地上不会露出悬空空隙）
-    this.box(f, M.plinth, 0, -1.22, 0, W + 0.7, 2.7, D + 0.7, { sdfColor: 0x5a5750 });
+    this.box(f, M.plinth, 0, -1.05, 0, W + 0.7, 2.7, D + 0.7, { sdfColor: 0x5a5750 });
     // 地板
-    this.vis(f, M.floor, 0, 0.34, 0, W - 0.2, 0.10, D - 0.2);
+    this.vis(f, M.floor, 0, 0.42, 0, W - 0.2, 0.10, D - 0.2);
 
     // 四面墙
     const doorOpening = { u: 0, v: 1.55, w: 3.1, h: 3.0 };
@@ -377,8 +377,8 @@ export class World {
     const W = 11.5, D = 8.2, wallH = 5.9, ridgeH = 9.0;
     this.footprints.push({ x: px, z: pz, r: 10 });
 
-    this.box(f, M.plinth, 0, -1.17, 0, W + 0.6, 2.5, D + 0.6, { sdfColor: 0x605c54 });
-    this.vis(f, M.floor, 0, 0.34, 0, W - 0.5, 0.12, D - 0.5);
+    this.box(f, M.plinth, 0, -1.00, 0, W + 0.6, 2.5, D + 0.6, { sdfColor: 0x605c54 });
+    this.vis(f, M.floor, 0, 0.40, 0, W - 0.5, 0.12, D - 0.5);
 
     const door = { u: -1.2, v: 1.30, w: 1.15, h: 2.35 };
     const winsFront = [
@@ -1058,6 +1058,7 @@ export class World {
     return h;
   }
 }
+
 
 
 
