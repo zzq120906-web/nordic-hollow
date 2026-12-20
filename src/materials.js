@@ -99,6 +99,7 @@ export function plainMaterial(name, opts = {}) {
   if (cache.has(key)) return cache.get(key);
   const map = name === 'needles' ? T.texPineNeedles()
     : name === 'leaves' ? T.texAutumnLeaves()
+      : name === 'leavesGreen' ? T.texGreenLeaves()
       : name === 'reeds' ? T.texReeds()
         : name === 'glass' ? T.texGlass().map
           : T.texWoodGrey().map;

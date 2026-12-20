@@ -66,7 +66,7 @@ export class World {
     M.rust = triMaterial('rust', 0.7, { roughness: 0.9, metalness: 0.4 });
     M.needles = new THREE.MeshStandardMaterial({ color: 0x2b3a24, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide, flatShading: false });
     M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.28, roughness: 0.95, color: 0x9fbb78 });
-    M.leaves = plainMaterial('leaves', { side: THREE.DoubleSide, alphaTest: 0.20, roughness: 0.90, color: 0xe0c27a });
+    M.leaves = plainMaterial('leavesGreen', { side: THREE.DoubleSide, alphaTest: 0.20, roughness: 0.90, color: 0xd6e6bd });
     M.glass = new THREE.MeshStandardMaterial({
       color: 0x9db4c2, roughness: 0.10, metalness: 0.0, transparent: true, opacity: 0.50,
       side: THREE.DoubleSide, depthWrite: false, emissive: 0x22303c, emissiveIntensity: 1.0,
@@ -866,10 +866,11 @@ export class World {
     const gy = terrainHeight(px, pz);
     const rot = -0.86;              // 入口朝向村庄
     const f = new Frame(px, gy, pz, rot);
-    this.footprints.push({ x: px, z: pz, r: 9 });
+    this.footprints.push({ x: px, z: pz, r: 11.5 });
 
-    // 封土（低矮圆丘）
-    const domeGeo = new THREE.SphereGeometry(9.2, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    // 封土（低矮圆丘）：正前方留出墓道缺口，否则实心半球会把墓门堵死
+    const GAP = 0.62;
+    const domeGeo = new THREE.SphereGeometry(9.2, 34, 18, GAP / 2, Math.PI * 2 - GAP, 0, Math.PI * 0.5);
     const pos = domeGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const v = new THREE.Vector3().fromBufferAttribute(pos, i);
@@ -879,11 +880,29 @@ export class World {
       pos.setXYZ(i, v.x, v.y, v.z);
     }
     domeGeo.computeVertexNormals();
+    // 缺口朝向墓道（局部 +z）
     const dome = new THREE.Mesh(domeGeo, this.mats.rockBig);
-    dome.position.set(px, gy - 0.9, pz);
+    dome.position.set(px, gy - 1.8, pz);
+    dome.rotation.y = Math.atan2(Math.cos(rot), -Math.sin(rot));
     dome.castShadow = true; dome.receiveShadow = true;
-    dome.material = this.mats.rockBig;
     this.root.add(dome);
+    // 缺口内侧塞一块暗色"封土内壁"，避免从门口看进丘体两侧的空腔
+    {
+      const innerGeo = new THREE.SphereGeometry(8.75, 26, 14, GAP / 2 - 0.45, Math.PI * 2 - (GAP - 0.9), 0, Math.PI * 0.5);
+      const ip = innerGeo.attributes.position;
+      for (let i = 0; i < ip.count; i++) {
+        const v = new THREE.Vector3().fromBufferAttribute(ip, i);
+        v.y *= 0.42;
+        ip.setXYZ(i, v.x, v.y, v.z);
+      }
+      innerGeo.computeVertexNormals();
+      const inner = new THREE.Mesh(innerGeo, new THREE.MeshStandardMaterial({ color: 0x2b2b26, roughness: 1.0, side: THREE.BackSide }));
+      inner.position.copy(dome.position);
+      inner.rotation.y = dome.rotation.y;
+      this.root.add(inner);
+    }
+    // 丘脚一圈卧石，坡地上封土边缘不再悬空
+    this.footing(f, 8.4, 8.4, { h: 0.8, out: 0.55, step: 1.15 });
     this.sdf.addSphere(px, gy + 1.2, pz, 8.0, 0x4a4a40);
 
     // 墓道（从丘体穿出）
@@ -891,8 +910,9 @@ export class World {
     const zStart = 9.4;
     // 两侧石墙
     for (const sx of [-1, 1]) {
-      this.box(f, M.stoneBig, sx * (tunW / 2 + 0.55), tunH / 2, zStart - tunnelLen / 2,
-        1.1, tunH + 0.7, tunnelLen, { sdfColor: 0x4c4a44 });
+      // 墙体向地下延伸（中心 0，高 4.9 → 底 gy-2.45），避免坡地上隧道口悬空
+      this.box(f, M.stoneBig, sx * (tunW / 2 + 0.55), 0.0, zStart - tunnelLen / 2,
+        1.1, 4.9, tunnelLen, { sdfColor: 0x4c4a44 });
     }
     // 顶石
     for (let i = 0; i < 4; i++) {
@@ -902,7 +922,7 @@ export class World {
     // 墓室
     this.box(f, M.stoneBig, 0, tunH / 2, -1.6, tunW + 2.6, tunH + 0.8, 1.0, { sdfColor: 0x4c4a44 });
     for (const sx of [-1, 1]) {
-      this.box(f, M.stoneBig, sx * (tunW / 2 + 0.6), tunH / 2, -0.2, 1.2, tunH + 0.8, 3.2, { sdfColor: 0x4c4a44 });
+      this.box(f, M.stoneBig, sx * (tunW / 2 + 0.6), tunH / 2 - 1.2, -0.2, 1.2, tunH + 3.2, 3.2, { sdfColor: 0x4c4a44 });
     }
     for (let i = 0; i < 2; i++) {
       this.box(f, M.stoneBig, 0, tunH + 0.35, -1.0 + i * 2.0, tunW + 3.4, 0.7, 2.2, { sdfColor: 0x4a4842 });
@@ -911,7 +931,7 @@ export class World {
     this.vis(f, M.stone, 0, 0.03, zStart - tunnelLen / 2 - 1.2, tunW + 0.3, 0.10, tunnelLen + 3.4);
     // 入口门框（立石 + 门楣）
     for (const sx of [-1, 1]) {
-      this.box(f, M.stoneBig, sx * (tunW / 2 + 0.45), 1.35, zStart + 0.3, 0.9, 2.7, 0.8, { sdfColor: 0x565248 });
+      this.box(f, M.stoneBig, sx * (tunW / 2 + 0.45), 0.6, zStart + 0.3, 0.9, 4.2, 0.8, { sdfColor: 0x565248 });
     }
     this.box(f, M.stoneBig, 0, 2.95, zStart + 0.3, tunW + 1.9, 0.55, 0.95, { sdfColor: 0x565248 });
     // 墓门石板（半开）

@@ -489,6 +489,35 @@ export function texAutumnLeaves() {
   return tex;
 }
 
+/** 绿色阔叶（白桦用）：同样的簇状小叶，但偏冷绿，避免整片树看着像枯树 */
+export function texGreenLeaves() {
+  if (_cache.has('greenLeaves')) return _cache.get('greenLeaves');
+  const S = 256, data = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / S, v = y / S;
+      let a = 0, sh = 0;
+      for (let k = 0; k < 5; k++) {
+        const cx = 0.5 + Math.cos(k * 2.3) * 0.24, cy = 0.5 + Math.sin(k * 1.7) * 0.24;
+        const d = Math.hypot(u - cx, v - cy);
+        const leaf = smoothstep(0.16, 0.04, d);
+        const jag = pnoise(u * 26 + k * 5, v * 26, 32) * 0.35;
+        a = Math.max(a, clamp01(leaf + jag * 0.2));
+        sh = Math.max(sh, leaf * (0.7 + pnoise(u * 12 + k, v * 12, 16) * 0.4));
+      }
+      const i = (y * S + x) * 4;
+      data[i] = clamp01(0.13 + sh * 0.20) * 255;
+      data[i + 1] = clamp01(0.27 + sh * 0.30) * 255;
+      data[i + 2] = clamp01(0.10 + sh * 0.13) * 255;
+      data[i + 3] = clamp01(a * 1.15) * 255;
+    }
+  }
+  const tex = dataTex(data, S, S, true);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  _cache.set('greenLeaves', tex);
+  return tex;
+}
+
 /** 芦苇（alpha 贴图） */
 export function texReeds() {
   if (_cache.has('reeds')) return _cache.get('reeds');
