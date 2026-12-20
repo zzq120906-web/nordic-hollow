@@ -61,9 +61,9 @@ export class World {
     M.rockBig = triMaterial('rock', 0.22, { roughness: 1.0 });
     M.hay = triMaterial('hay', 0.85, { roughness: 1.0, color: 0xd8c48a });
     M.rust = triMaterial('rust', 0.7, { roughness: 0.9, metalness: 0.4 });
-    M.needles = new THREE.MeshStandardMaterial({ color: 0x2c3a26, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide, flatShading: false });
-    M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.32, roughness: 0.95, color: 0x9fbf85 });
-    M.leaves = plainMaterial('leaves', { side: THREE.DoubleSide, alphaTest: 0.35, roughness: 0.9, color: 0xd8c090 });
+    M.needles = new THREE.MeshStandardMaterial({ color: 0x2b3a24, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide, flatShading: false });
+    M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.30, roughness: 0.95, color: 0x8fae78 });
+    M.leaves = plainMaterial('leaves', { side: THREE.DoubleSide, alphaTest: 0.30, roughness: 0.92, color: 0xc9b268 });
     M.glass = plainMaterial('glass', { roughness: 0.15, metalness: 0.0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, envMapIntensity: 1.4, depthWrite: false });
     M.dark = new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 0.9 });
   }
@@ -260,20 +260,22 @@ export class World {
     this.plankWall(f, { axis: 'z', line: W / 2, from: -D / 2, to: D / 2, height: wallH, thick: 0.075, mat: M.red, base: 0.30, breakage: 0.06, openings: [doorOpening], sdfColor: 0x8a4a3c });
     this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: wallH, thick: 0.075, mat: M.red, base: 0.30, breakage: 0.16, sdfColor: 0x8a4a3c });
 
-    // 山墙上部三角（跟随坡度）
+    // 山墙上部三角（跟随坡度，底部与墙顶严丝合缝）
+    const gableBase = 0.30 + wallH;
     for (const sx of [-1, 1]) {
       const n = 26;
       for (let i = 0; i < n; i++) {
         const u = -D / 2 + (i + 0.5) * (D / n);
-        const hh = (ridgeH - wallH) * (1 - Math.abs(u) / (D / 2));
-        if (hh < 0.15 || this.rng() < 0.12) continue;
+        const hh = (ridgeH - gableBase) * (1 - Math.abs(u) / (D / 2));
+        if (hh < 0.06) continue;
         const col = 0.9 + this.rng() * 0.15;
-        this.box(f, M.red, sx * W / 2, wallH + hh / 2, u, 0.075, hh, (D / n) * 0.96,
+        this.box(f, M.red, sx * W / 2, gableBase + hh / 2, u, 0.075, hh, (D / n) * 1.02,
           { collide: false, sdf: false, color: new THREE.Color(col, col * 0.95, col * 0.92) });
       }
       // 山墙碰撞 + SDF（三角形近似为两层盒）
-      this.collider(f.wx(sx * W / 2, 0), f.wy(wallH + 0.9), f.wz(sx * W / 2, 0), 0.06, 0.9, D / 2 * 0.62, f.rot);
-      this.sdf.addBox(f.wx(sx * W / 2, 0), f.wy(wallH + 0.9), f.wz(sx * W / 2, 0), 0.06, 0.9, D / 2 * 0.62, f.rot, 0x8a4a3c);
+      const gh = ridgeH - gableBase;
+      this.collider(f.wx(sx * W / 2, 0), f.wy(gableBase + gh * 0.5), f.wz(sx * W / 2, 0), 0.06, gh * 0.5, D / 2 * 0.62, f.rot);
+      this.sdf.addBox(f.wx(sx * W / 2, 0), f.wy(gableBase + gh * 0.5), f.wz(sx * W / 2, 0), 0.06, gh * 0.5, D / 2 * 0.62, f.rot, 0x8a4a3c);
     }
 
     // 角柱 + 上下横梁
@@ -289,14 +291,17 @@ export class World {
     const ang = Math.atan2(ridgeH - eaveY, eaveZ);
     const panels = 8;
     for (const side of [-1, 1]) {
+      // 屋面板底衬（浅色旧木板，破洞处看到的是木板而不是黑洞）
+      this.box(f, M.grey, 0, (eaveY + ridgeH) / 2 - 0.13, side * eaveZ / 2,
+        W + 0.06, 0.06, slopeLen * 1.01, { rx: side * ang, collide: false, sdf: false });
       for (let i = 0; i < panels; i++) {
         const x = -W / 2 + (i + 0.5) * (W / panels);
-        // 破洞：一端整体塌陷
-        const holeT = side > 0 && Math.abs(x - 4.0) < 2.4;
-        if (holeT && this.rng() < 0.9) continue;
-        // 少量缺失的瓦楞条
+        // 破洞：一处塌陷（只缺一格，保持可读）
+        const holeT = side > 0 && Math.abs(x - 4.0) < 0.6;
+        if (holeT && this.rng() < 0.7) continue;
+        // 少量缺失的瓦楞条 + 轻微下陷（不改平面位置，避免出现悬空板材）
         if (this.rng() < 0.015) continue;
-        const sag = this.rng() < 0.1 ? -0.10 - this.rng() * 0.12 : 0;
+        const sag = this.rng() < 0.18 ? -0.02 - this.rng() * 0.02 : 0;
         this.box(f, M.roofRust, x, (eaveY + ridgeH) / 2 + sag, side * eaveZ / 2,
           W / panels * 1.02, 0.05, slopeLen,
           {
@@ -401,17 +406,19 @@ export class World {
     this.box(f, M.greyDark, -1.2 + 0.66, 0.30 + 1.18, D / 2, 0.10, 2.35, 0.34, { collide: false, sdf: false });
     this.box(f, M.grey, -1.2, 0.30 + 1.2, D / 2 + 0.45, 1.12, 2.3, 0.05, { ry: 0.9, rx: 0.06, collide: false, sdf: false });
 
-    // 山墙（三角形）
+    // 山墙（三角形，底部与墙顶对齐）
+    const fgBase = 0.30 + wallH;
     for (const sx of [-1, 1]) {
       const n = 30;
       for (let i = 0; i < n; i++) {
         const u = -D / 2 + (i + 0.5) * (D / n);
-        const hh = (ridgeH - wallH) * (1 - Math.abs(u) / (D / 2));
-        if (hh < 0.1) continue;
-        this.box(f, M.plaster, sx * W / 2, wallH + hh / 2, u, 0.30, hh, (D / n) * 1.0,
+        const hh = (ridgeH - fgBase) * (1 - Math.abs(u) / (D / 2));
+        if (hh < 0.05) continue;
+        this.box(f, M.plaster, sx * W / 2, fgBase + hh / 2, u, 0.30, hh, (D / n) * 1.03,
           { collide: false, sdf: false, color: new THREE.Color(0.95, 0.95, 0.93) });
       }
-      this.collider(f.wx(sx * W / 2, 0), f.wy(wallH + 1.2), f.wz(sx * W / 2, 0), 0.2, 1.2, D / 2 * 0.6, f.rot);
+      const fgh = ridgeH - fgBase;
+      this.collider(f.wx(sx * W / 2, 0), f.wy(fgBase + fgh * 0.5), f.wz(sx * W / 2, 0), 0.2, fgh * 0.5, D / 2 * 0.6, f.rot);
     }
 
     // 屋顶
@@ -420,9 +427,13 @@ export class World {
     const slopeLen = Math.hypot(eaveZ, ridgeH - eaveY);
     for (const side of [-1, 1]) {
       const sheets = 11;
+      // 底衬 + 一处集中破损（而不是零散随机缺板）
+      this.box(f, M.greyDark, 0, (eaveY + ridgeH) / 2 - 0.11, side * eaveZ / 2,
+        W + 0.05, 0.05, slopeLen * 1.01, { rx: side * ang, collide: false, sdf: false });
+      const dmg = 2 + Math.floor(this.rng() * (sheets - 4));
       for (let i = 0; i < sheets; i++) {
         const x = -W / 2 + (i + 0.5) * (W / sheets);
-        if (this.rng() < 0.07) continue;
+        if (Math.abs(i - dmg) <= 1 && this.rng() < 0.75) continue;
         this.box(f, M.roofTile, x, (eaveY + ridgeH) / 2, side * eaveZ / 2,
           W / sheets * 1.03, 0.05, slopeLen * 0.97,
           { rx: side * ang, collide: false, sdf: false });
@@ -590,37 +601,55 @@ export class World {
   powerLine(points) {
     const M = this.mats;
     const tops = [];
-    for (const [x, z] of points) {
+    for (let i = 0; i < points.length; i++) {
+      const [x, z] = points[i];
       const y = terrainHeight(x, z);
       const h = 7.6;
+      // 埋入地面 0.5m，坡地上不会出现悬空的杆底
+      const bury = 0.5;
       const m = new THREE.Matrix4();
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((this.rng() - 0.5) * 0.04, 0, (this.rng() - 0.5) * 0.04));
-      m.compose(new THREE.Vector3(x, y + h / 2, z), q, new THREE.Vector3(0.20, h, 0.20));
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((this.rng() - 0.5) * 0.02, 0, (this.rng() - 0.5) * 0.02));
+      m.compose(new THREE.Vector3(x, y + h / 2 - bury, z), q, new THREE.Vector3(0.20, h + bury, 0.20));
       this.batch(M.greyDark, 'pole').add(m);
       this.collider(x, y + h / 2, z, 0.13, h / 2, 0.13, 0);
-      this.sdf.addCyl(x, z, x, z, y, y + h, 0.16, 0.12, 0x4a4038);
-      // 横担
+      this.sdf.addCyl(x, z, x, z, y - 0.3, y + h, 0.16, 0.12, 0x4a4038);
+      // 横担朝向：垂直于线路方向，电线正好压在横担两端
+      const nb = points[i + 1] || points[i - 1] || [x + 1, z];
+      const dx = nb[0] - x, dz = nb[1] - z;
+      const dl = Math.hypot(dx, dz) || 1;
+      const px = -dz / dl, pz = dx / dl;
+      const armRot = Math.atan2(-pz, px);
       for (const hy of [h - 0.55, h - 1.15]) {
         const m2 = new THREE.Matrix4();
-        m2.compose(new THREE.Vector3(x, y + hy, z), new THREE.Quaternion(), new THREE.Vector3(1.9, 0.09, 0.09));
+        const q2 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, armRot, 0, 'YXZ'));
+        m2.compose(new THREE.Vector3(x, y + hy - bury, z), q2, new THREE.Vector3(1.9, 0.09, 0.09));
         this.batch(M.greyDark, 'pole').add(m2);
+        // 绝缘子
+        for (const o of [-0.8, 0, 0.8]) {
+          const m3 = new THREE.Matrix4();
+          m3.compose(new THREE.Vector3(x + px * o, y + hy + 0.09 - bury, z + pz * o),
+            new THREE.Quaternion(), new THREE.Vector3(0.10, 0.14, 0.10));
+          this.batch(M.greyDark, 'pole').add(m3);
+        }
       }
-      tops.push(new THREE.Vector3(x, y + h - 0.62, z));
+      tops.push({ x, y: y + h - 0.62 - bury, z, px, pz });
     }
-    // 电线（悬链）
+    // 电线：与横担同向的三根，悬链垂度随跨距变化
     for (let i = 0; i < tops.length - 1; i++) {
       const a = tops[i], b = tops[i + 1];
+      const span = Math.hypot(b.x - a.x, b.z - a.z);
+      const sagMax = Math.min(1.35, span * 0.085 + 0.25);
       for (const off of [-0.8, 0, 0.8]) {
+        const ax = a.x + a.px * off, az = a.z + a.pz * off;
+        const bx = b.x + b.px * off, bz = b.z + b.pz * off;
         const pts = [];
-        for (let k = 0; k <= 8; k++) {
-          const t = k / 8;
-          const x = a.x + (b.x - a.x) * t + off * 0.1;
-          const z = a.z + (b.z - a.z) * t;
-          const sag = Math.sin(t * Math.PI) * 1.4;
-          pts.push(new THREE.Vector3(x, a.y + (b.y - a.y) * t - sag, z + off));
+        for (let k = 0; k <= 10; k++) {
+          const t = k / 10;
+          const sag = Math.sin(t * Math.PI) * sagMax;
+          pts.push(new THREE.Vector3(ax + (bx - ax) * t, a.y + (b.y - a.y) * t + 0.02 - sag, az + (bz - az) * t));
         }
         const curve = new THREE.CatmullRomCurve3(pts);
-        const tube = new THREE.TubeGeometry(curve, 14, 0.022, 4, false);
+        const tube = new THREE.TubeGeometry(curve, 18, 0.020, 4, false);
         const mesh = new THREE.Mesh(tube, M.dark);
         mesh.castShadow = false;
         this.root.add(mesh);
@@ -896,7 +925,7 @@ export class World {
     this.fence(-40, 4, -26, 16, { lean: 0.3 });
 
     // 电线杆
-    this.powerLine([[-58, -50], [-40, -36], [-24, -22], [-8, -6], [8, 8], [26, 22], [44, 36]]);
+    this.powerLine([[-58, -50], [-42, -40], [-26, -30], [-12, -22], [2, -14], [16, -18], [30, -22], [44, -26]]);
 
     // 杂物
     this.barrel(-12.5, -7.5);

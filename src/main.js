@@ -19,15 +19,28 @@ const TIERS = {
 };
 
 const $ = (id) => document.getElementById(id);
+
+/* 存储兜底：无痕模式 / 禁用 Cookie 时不至于整个游戏起不来 */
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+
 const state = {
   tier: 'medium',
   quality: null,
   running: false,
+  started: false,
+  paused: false,
   locked: false,
+  dragLook: false,
+  settingsOpen: false,
+  ctxLost: false,
   stats: true,
   fps: 0,
   frameTimes: [],
   time: 0,
+  under: 0,
 };
 
 /* ---------------- 渲染器 ---------------- */
@@ -44,10 +57,11 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
-renderer.debug.checkShaderErrors = true;
+renderer.debug.checkShaderErrors = false;
+renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(68, 1, 0.06, 900);
+const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 900);
 
 let sky, terrain, sdfScene, world, player, post, rain, dust, heightTex;
 
@@ -89,14 +103,35 @@ function setProgress(v, text) {
 }
 const nextFrame = () => new Promise((r) => setTimeout(r, 12));
 
+/* ---------------- 暂停 / 继续 ---------------- */
+function setPaused(p) {
+  if (!state.started) return;
+  state.paused = p;
+  if (p) { keys.clear(); input.jump = false; input.runTouch = false; }
+  const el = $('start');
+  if (!el) return;
+  el.classList.toggle('show', p && !state.settingsOpen);
+  const t = $('start-title');
+  if (t) t.textContent = p ? '已暂停 · 点击继续' : '点击进入';
+  const hint = $('start-hint');
+  if (hint && !state.ctxLost) { hint.hidden = true; hint.textContent = ''; }
+  document.body.classList.toggle('paused', p);
+}
+
 async function init() {
   const isMobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent)
     || Math.min(window.screen.width, window.screen.height) < 620;
-  const saved = localStorage.getItem('nr.tier');
+  const saved = store.get('nr.tier');
   const qp = new URLSearchParams(location.search);
   const forceTier = qp.get('tier');
   state.tier = (forceTier && TIERS[forceTier]) ? forceTier : (saved && TIERS[saved] ? saved : (isMobile ? 'low' : 'medium'));
   state.quality = { ...TIERS[state.tier] };
+  // 去掉 tier 参数，避免以后在设置里切档位时被 URL 里的旧档位压回去
+  if (forceTier) {
+    qp.delete('tier');
+    const q = qp.toString();
+    try { history.replaceState(null, '', location.pathname + (q ? '?' + q : '')); } catch (e) {}
+  }
   if (qp.get('taa') === '0') state.quality.taa = false;
   if (qp.get('grass')) state.quality.grassCount = Number(qp.get('grass'));
   window.__noShadows = qp.get('shadows') === '0';
@@ -165,7 +200,6 @@ async function init() {
   mark('tall.rebuild');
 
   rain = new Particles(scene, 2600, { size: 1.5, color: 0xb9cddd, streak: 1.0 });
-  dust = new Particles(scene, 500, { size: 0.8, color: 0xffe6bc });
 
   setProgress(0.97, '编译着色器…');
   await nextFrame();
@@ -188,15 +222,17 @@ async function init() {
   // 调试 / 自动化测试入口（不影响正常游玩）
   window.__game = {
     player, sky, world, scene, camera, renderer,
-    setView(x, z, yaw, pitch) {
-      player.pos.set(x, terrainHeight(x, z) + 0.25, z);
+    setView(x, z, yaw, pitch, y) {
+      player.pos.set(x, y ?? terrainHeight(x, z) + 0.25, z);
       player.vel.set(0, 0, 0); player.vy = 0;
+      player.swimming = false;
       player.yaw = yaw; player.pitch = pitch;
       world.grass.rebuild(player.pos);
       world.tallGrass.rebuild(player.pos);
     },
     setWeather(n, instant) { if (sky) sky.applyWeather(n, !!instant); },
     setStance(s) { player.setStance(s); },
+    pause(v) { setPaused(!!v); },
     fps() { return state.fps; },
     frameMs() { return state.frameMs || 0; },
     hideUI(v) { document.getElementById('loading').style.display = v ? 'none' : ''; },
@@ -210,6 +246,8 @@ async function init() {
         geoms: renderer.info.memory.geometries,
         textures: renderer.info.memory.textures,
         pos: [player.pos.x.toFixed(1), player.pos.y.toFixed(1), player.pos.z.toFixed(1)],
+        swim: !!player.swimming,
+        stam: +player.stamina.toFixed(1),
       };
     },
   };
@@ -243,6 +281,7 @@ const keys = new Set();
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab') { e.preventDefault(); toggleSettings(); return; }
   if (e.code === 'F1') { e.preventDefault(); state.stats = !state.stats; updateHudVisibility(); return; }
+  if (state.paused) return;
   if (keys.has(e.code)) return;
   keys.add(e.code);
   if (e.code === 'Space') { input.jump = true; e.preventDefault(); }
@@ -253,6 +292,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') { if (player) { player.pos.set(world.spawn.x, terrainHeight(world.spawn.x, world.spawn.z) + 0.2, world.spawn.z); player.vel.set(0, 0, 0); player.vy = 0; player.yaw = world.spawnYaw; } }
 });
 window.addEventListener('keyup', (e) => { keys.delete(e.code); });
+window.addEventListener('blur', () => { keys.clear(); input.jump = false; input.runTouch = false; input.run = false; });
 
 function readKeys() {
   const k = keys;
@@ -265,16 +305,41 @@ function readKeys() {
   }
 }
 
+/* ---------------- 鼠标：指针锁定 + 拖拽兜底 ---------------- */
+function showDragHint() {
+  const h = $('drag-hint');
+  if (!h || input.usingTouch) return;
+  h.hidden = false;
+  h.classList.add('show');
+  clearTimeout(showDragHint._t);
+  showDragHint._t = setTimeout(() => h.classList.remove('show'), 6000);
+}
 canvas.addEventListener('mousedown', (e) => {
-  if (e.button !== 0 || state.locked || input.usingTouch) return;
-  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (err) {}
+  if (e.button !== 0 || input.usingTouch || state.locked || state.paused) return;
+  state.dragLook = true;                 // 锁不上也能按住左键拖视角
+  try {
+    const p = canvas.requestPointerLock();
+    if (p && p.catch) p.catch(() => { state.dragLook = true; if (state.started) showDragHint(); });
+  } catch (err) { state.dragLook = true; if (state.started) showDragHint(); }
 });
+window.addEventListener('mouseup', () => { state.dragLook = false; });
 document.addEventListener('pointerlockchange', () => {
+  const wasLocked = state.locked;
   state.locked = document.pointerLockElement === canvas;
-  $('start').classList.toggle('show', !state.locked && !input.usingTouch);
+  if (!state.locked && wasLocked && !input.usingTouch && state.started) setPaused(true);
+});
+document.addEventListener('pointerlockerror', () => {
+  state.locked = false;
+  state.dragLook = true;
+  if (state.started) {
+    setPaused(false);
+    const hint = $('drag-hint');
+    if (hint) hint.classList.add('show');
+  }
 });
 document.addEventListener('mousemove', (e) => {
-  if (!state.locked) return;
+  if (!state.locked && !state.dragLook) return;
+  if (state.paused) return;
   input.look.dx += e.movementX;
   input.look.dy += e.movementY;
 });
@@ -343,11 +408,31 @@ function setupTouch() {
   canvas.addEventListener('touchend', endLook);
   canvas.addEventListener('touchcancel', endLook);
 
-  $('btn-jump').addEventListener('touchstart', (e) => { e.preventDefault(); input.jump = true; }, { passive: false });
+  const jumpBtn = $('btn-jump');
+  jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); input.jump = true; }, { passive: false });
+  // 单次触发：抬手取消，避免按住连跳
+  const jumpUp = (e) => { if (e) e.preventDefault(); input.jump = false; };
+  jumpBtn.addEventListener('touchend', jumpUp, { passive: false });
+  jumpBtn.addEventListener('touchcancel', jumpUp, { passive: false });
   $('btn-crouch').addEventListener('touchstart', (e) => { e.preventDefault(); player && player.toggleCrouch(); }, { passive: false });
   $('btn-prone').addEventListener('touchstart', (e) => { e.preventDefault(); player && player.toggleProne(); }, { passive: false });
-  $('btn-run').addEventListener('touchstart', (e) => { e.preventDefault(); input.runTouch = true; }, { passive: false });
-  $('btn-run').addEventListener('touchend', (e) => { e.preventDefault(); input.runTouch = false; }, { passive: false });
+  const runBtn = $('btn-run');
+  const runOn = (e) => { if (e) e.preventDefault(); input.runTouch = true; runBtn.classList.add('on'); };
+  const runOff = (e) => { if (e) e.preventDefault(); input.runTouch = false; runBtn.classList.remove('on'); };
+  runBtn.addEventListener('touchstart', runOn, { passive: false });
+  runBtn.addEventListener('touchend', runOff, { passive: false });
+  runBtn.addEventListener('touchcancel', runOff, { passive: false });
+  runBtn.addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false });
+  window.addEventListener('blur', runOff);
+  const fs = $('btn-fullscreen');
+  if (fs) fs.addEventListener('click', () => {
+    const d = document.documentElement;
+    if (!document.fullscreenElement) {
+      (d.requestFullscreen || d.webkitRequestFullscreen || function () {}).call(d).catch?.(() => {});
+    } else {
+      (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document);
+    }
+  });
 }
 
 /* ---------------- 天气 / 画质 ---------------- */
@@ -368,15 +453,36 @@ function cycleQuality() {
 }
 function setQuality(tier) {
   if (!TIERS[tier] || tier === state.tier) return;
-  localStorage.setItem('nr.tier', tier);
-  // 需要重建依赖分辨率的资源：提示后刷新
-  $('quality-tag').textContent = TIERS[tier].label;
-  location.reload();
+  store.set('nr.tier', tier);
+  // 显式把 tier 写进 URL（init 会再把它清掉并落到 localStorage），避免被旧参数压回原档
+  const qp = new URLSearchParams(location.search);
+  qp.set('tier', tier);
+  location.replace(location.pathname + '?' + qp.toString());
 }
 
 /* ---------------- 设置面板 ---------------- */
 function toggleSettings() {
-  $('settings').classList.toggle('show');
+  const el = $('settings');
+  const open = !el.classList.contains('show');
+  state.settingsOpen = open;
+  el.classList.toggle('show', open);
+  if (open) {
+    // 先标记，再退锁：避免 pointerlockchange 把「已暂停」遮罩盖到设置面板上
+    if (state.started) setPaused(true);
+    if (state.locked) { try { document.exitPointerLock(); } catch (e) {} }
+  } else {
+    if (state.started) {
+      setPaused(false);
+      const sc = $('start');
+      if (sc) sc.classList.remove('show');
+      if (!input.usingTouch) {
+        try {
+          const p = canvas.requestPointerLock();
+          if (p && typeof p.catch === 'function') p.catch(() => { state.dragLook = true; });
+        } catch (e) { state.dragLook = true; }
+      }
+    }
+  }
 }
 function updateHudVisibility() {
   $('stats').style.display = state.stats ? 'block' : 'none';
@@ -385,12 +491,19 @@ function updateHudVisibility() {
 /* ---------------- HUD ---------------- */
 let fpsAccum = 0, fpsFrames = 0;
 function updateHud() {
-  const st = player.stance === STANCE.PRONE ? '卧倒' : player.stance === STANCE.CROUCH ? '蹲姿' : '站立';
+  const st = player.inWater ? '涉水行走'
+    : player.stance === STANCE.PRONE ? '卧倒'
+      : player.stance === STANCE.CROUCH ? '蹲姿' : '站立';
   $('stance').textContent = st;
-  $('stamina-fill').style.width = (player.stamina).toFixed(1) + '%';
-  $('stamina-fill').style.background = player.stamina < 20
-    ? 'linear-gradient(90deg,#b4543c,#e08a5a)'
-    : 'linear-gradient(90deg,#7fa6c8,#cfe3f0)';
+  const sf = $('stamina-fill');
+  if (sf) {
+    sf.style.width = player.stamina.toFixed(1) + '%';
+    sf.style.background = player.stamina < 20
+      ? 'linear-gradient(90deg,#b4543c,#e08a5a)'
+      : 'linear-gradient(90deg,#7fa6c8,#cfe3f0)';
+  }
+  const sn = $('stamina-num');
+  if (sn) sn.textContent = Math.round(player.stamina);
   $('fps').textContent = state.fps.toFixed(0);
   $('quality-tag').textContent = TIERS[state.tier].label;
   $('weather-tag').textContent = sky.weatherLabel;
@@ -435,7 +548,6 @@ function renderFrame(dt) {
     terrain.material.userData.uniforms.uTime.value += dt;
   }
   if (rain) rain.update(dt, camera.position, sky.rainAmount * 0.9, sky.wind);
-  if (dust) dust.update(dt, camera.position, 0.0, 1);
 
   post.render(scene, camera, {
     dt,
@@ -449,12 +561,25 @@ function renderFrame(dt) {
     aoAmount: 1.0,
     aoStrength: window.__aoStrength || 2.2,
     aoDebug: window.__aoDebug === true,
+    under: state.under,
   });
 }
 
 function loop(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000);
   lastT = now;
+
+  if (state.paused) {
+    // 暂停：低频重绘，省电且不推进时间
+    state.pauseTick = (state.pauseTick || 0) + 1;
+    if (state.pauseTick % 8 === 0) {
+      renderer.info.reset();
+      renderFrame(0);
+    }
+    requestAnimationFrame(loop);
+    return;
+  }
+
   state.time += dt;
 
   readKeys();
@@ -463,9 +588,13 @@ function loop(now) {
     player.update(dt, input, false);
     world.grass.update(dt, player.pos, sky.wind, 12);
     world.tallGrass.update(dt, player.pos, sky.wind, 12);
-    world.reeds.mat.userData = world.reeds.mat.userData || {};
   }
+  // 水下程度（相机低于水面）：用于后期水下色偏/浑浊
+  const underTarget = (player && camera.position.y < WATER_LEVEL - 0.02) ? 1 : 0;
+  state.under += (underTarget - state.under) * Math.min(1, dt * 6);
+
   const t0 = performance.now();
+  renderer.info.reset();
   renderFrame(dt);
   state.frameMs = performance.now() - t0;
   window.__frameMs = state.frameMs;
@@ -480,22 +609,37 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-/* ---------------- 自动画质 ---------------- */
-let autoTimer = 0, autoFrames = 0, autoDone = false;
+/* ---------------- 自动画质（按实测帧率降分辨率 / 关 AO） ---------------- */
+let autoSamples = [], autoLastAdjust = 0, autoTick = 0;
 function checkAutoQuality() {
-  const tick = () => {
-    if (autoDone) return;
-    autoFrames++;
-    if (state.fps > 0) {
-      autoTimer += 1 / Math.max(state.fps, 1);
-    }
-    if (autoTimer > 3.0) {
-      autoDone = true;
-      return;
-    }
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+  if (!state.running) return;
+  requestAnimationFrame(checkAutoQuality);
+  autoTick++;
+  if (autoTick < 80) return;                    // 约 1.3s 采样一次
+  autoTick = 0;
+  if (state.fps > 0) autoSamples.push(state.fps);
+  if (autoSamples.length < 3) return;            // 连续 3 次（约 4s）才判断
+  const avg = autoSamples.reduce((a, b) => a + b, 0) / autoSamples.length;
+  autoSamples = [];
+  const now = performance.now();
+  const base = TIERS[state.tier].pixelRatio;
+  if (now - autoLastAdjust < 7000) return;
+  if (avg < 26 && state.quality.pixelRatio > base * 0.62) {
+    state.quality.pixelRatio = Math.max(base * 0.6, state.quality.pixelRatio - 0.12);
+    if (avg < 19 && state.quality.ssao) state.quality.ssao = false;
+    resize(); autoLastAdjust = now;
+    notePerf('已自动降低渲染分辨率（' + Math.round(avg) + ' FPS）');
+  } else if (avg > 54 && state.quality.pixelRatio < base - 0.01 && now - autoLastAdjust > 14000) {
+    state.quality.pixelRatio = Math.min(base, state.quality.pixelRatio + 0.08);
+    resize(); autoLastAdjust = now;
+  }
+}
+function notePerf(text) {
+  const el = $('perf-note');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 5000);
 }
 
 /* ---------------- UI 绑定 ---------------- */
@@ -510,27 +654,42 @@ function bindUI() {
   $('btn-close-settings').addEventListener('click', toggleSettings);
   const enterGame = (ev) => {
     if (ev && ev.cancelable) ev.preventDefault();
-    // 先退遮罩：移动端没有 pointer lock，锁失败也不能卡住
+    if (state.ctxLost) { location.reload(); return; }
     $('start').classList.remove('show');
-    document.body.classList.add('playing');
     state.started = true;
-    if (input.usingTouch) { updateHudVisibility(); return; }
+    document.body.classList.add('playing');
+    setPaused(false);
+    const dh = $('drag-hint');
+    if (dh) { dh.hidden = false; dh.classList.toggle('show', state.dragLook && !input.usingTouch); }
+    updateHudVisibility();
+    if (input.usingTouch) return;
     try {
       const p = canvas.requestPointerLock();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    } catch (e) { /* 桌面浏览器拒绝锁指针时也能正常游玩（按住左键看视角） */ }
-    updateHudVisibility();
+      if (p && typeof p.catch === 'function') p.catch(() => { state.dragLook = true; showDragHint(); });
+    } catch (e) { state.dragLook = true; showDragHint(); }
   };
   $('start').addEventListener('click', enterGame);
   $('start').addEventListener('touchend', enterGame, { passive: false });
-  document.addEventListener('pointerlockerror', () => {
-    state.locked = false;
-    $('start').classList.remove('show');
-  });
   document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === state.tier));
   setWeather('clear');
   updateHudVisibility();
 }
+
+/* ---------------- 上下文丢失 / 恢复 ---------------- */
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  state.ctxLost = true;
+  state.settingsOpen = false;
+  const se = $('settings'); if (se) se.classList.remove('show');
+  try { setPaused(true); } catch (err) {}
+  const t = $('start-title');
+  const hint = $('start-hint');
+  if (t) t.textContent = '显卡上下文丢失';
+  if (hint) { hint.hidden = false; hint.textContent = '设备切换显卡或显存不足时会发生，点击重新载入'; }
+  const el = $('start');
+  if (el) el.classList.add('show');
+});
+canvas.addEventListener('webglcontextrestored', () => { location.reload(); });
 
 /* ---------------- 加载计时 / 慢机兜底 ---------------- */
 let loadClock = null;
@@ -544,7 +703,7 @@ function startLoadClock() {
   if (low && !forcedLow) {
     low.addEventListener('click', (e) => {
       e.stopPropagation();
-      try { localStorage.setItem('nr.tier', 'low'); } catch (err) {}
+      store.set('nr.tier', 'low');
       location.replace(location.pathname + '?tier=low');
     });
   } else if (low) {

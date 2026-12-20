@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>NORDIC RUINS · 北欧废墟 — 光线追踪摸金地图</title>
 <meta name="description" content="北欧乡村废墟 · 实时体素光线追踪反射 · 第一人称摸金地图" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230d1114'/%3E%3Ctext x='16' y='22' font-family='Helvetica,Arial' font-size='14' font-weight='bold' fill='%23cfe3f0' text-anchor='middle'%3ENR%3C/text%3E%3C/svg%3E" />
+<meta name="theme-color" content="#0b0d10" />
 <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -48,11 +50,15 @@
 <!-- ========== 进入 ========== -->
 <div id="start">
   <div class="start-inner">
-    <h2>点击进入</h2>
-    <p class="hint">鼠标环视 · WASD 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃/翻越</p>
-    <p class="hint dim">Esc 释放鼠标 · Tab 设置 · Q 切换天气 · 重开 R</p>
+    <h2 id="start-title">点击进入</h2>
+    <p class="hint desk-only">鼠标环视 · WASD 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃/翻越</p>
+    <p class="hint desk-only dim">Esc 释放鼠标 · Tab 设置 · Q 切换天气 · R 重开</p>
+    <p class="hint touch-only">左摇杆移动 · 右侧滑动环视 · 按住「跑」加速</p>
+    <p class="hint touch-only dim">蹲 / 趴 / 跳 在右下角 · 点齿轮可调画质</p>
+    <p class="hint dim" id="start-hint" hidden></p>
   </div>
 </div>
+<div id="drag-hint" hidden>指针锁定被拒绝 · 按住鼠标左键拖动即可环视</div>
 
 <!-- ========== HUD ========== -->
 <div id="hud">
@@ -83,6 +89,7 @@
     </div>
     <div class="keys-hint">WASD 移动 · Shift 奔跑 · C 蹲 · Z 趴 · Space 跳跃/翻越 · Tab 设置</div>
   </div>
+  <div id="perf-note"></div>
 </div>
 
 <!-- ========== 设置 ========== -->
@@ -111,6 +118,11 @@
     </div>
     <p class="s-note">切换档位会重建植被与光追体素，页面将重新加载。</p>
   </div>
+  <div class="s-group touch-only">
+    <label>显示</label>
+    <div class="btns"><button id="btn-fullscreen">全屏</button></div>
+    <p class="s-note">手机上全屏后可避免浏览器地址栏遮挡视野。</p>
+  </div>
   <div class="s-group">
     <label>操作</label>
     <p class="s-note">WASD / 方向键 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃与翻越<br />Q 循环天气 · E 循环画质 · R 回到出生点 · F1 统计</p>
@@ -129,36 +141,57 @@
 </div>
 
 <script>
-  // 先带进度地下载渲染引擎（three.js），避免首屏长时间无反馈
+  // 先带进度地下载渲染包，避免首屏长时间无反馈；加载失败/超时可重试
   (function () {
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
+    var low = document.getElementById('btn-low');
+    var APP = './src/app.min.js?v=53df15dc';
+    var TOTAL_FALLBACK = 639516;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
       if (bar && pct != null) bar.style.width = (pct * 100).toFixed(1) + '%';
     };
-    var url = './src/app.min.js';
-    show('下载渲染引擎…', 0.01);
+    window.__appBusted = function (msg) {
+      show(msg || '资源加载失败', 0);
+      if (low) {
+        low.hidden = false;
+        low.textContent = '重新加载';
+        low.onclick = function (e) {
+          e.stopPropagation();
+          location.replace(location.pathname + '?fresh=' + Date.now());
+        };
+      }
+    };
+    window.__appLoaded = true;
+    show('下载渲染包…', 0.01);
     var t0 = Date.now();
-    fetch(url, { cache: 'force-cache' }).then(function (res) {
+    window.__engineT0 = t0;
+    fetch(APP, { cache: 'force-cache' }).then(function (res) {
       if (!res.ok || !res.body) { show('初始化…', 0.02); return; }
-      var total = Number(res.headers.get('content-length')) || 639516;
+      var total = Number(res.headers.get('content-length')) || TOTAL_FALLBACK;
       var reader = res.body.getReader();
       var got = 0;
       var pump = function () {
         return reader.read().then(function (r) {
-          if (r.done) { show('引擎就绪，开始生成场景…', 0.045); return; }
+          if (r.done) { show('渲染包就绪，开始生成场景…', 0.045); return; }
           got += r.value.length;
           var mb = function (v) { return (v / 1048576).toFixed(2); };
-          show('下载渲染引擎 ' + mb(got) + ' / ' + mb(total) + ' MB', 0.02 + 0.025 * Math.min(1, got / total));
+          show('下载渲染包 ' + mb(got) + ' / ' + mb(total) + ' MB', 0.02 + 0.025 * Math.min(1, got / total));
           return pump();
         });
       };
       return pump();
     }).catch(function () { show('初始化…', 0.02); });
-    window.__engineT0 = t0;
+    // 看门狗：主包没起来就给出可点的出口
+    setTimeout(function () {
+      var done = document.getElementById('loading');
+      if (!done || done.classList.contains('done')) return;
+      if (!window.__game) window.__appBusted('加载超时（30s）· 请检查网络后重试');
+    }, 30000);
   })();
 </script>
-<script type="module" src="./src/app.min.js"></script>
+<script type="module" src="./src/app.min.js?v=53df15dc"
+        onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>

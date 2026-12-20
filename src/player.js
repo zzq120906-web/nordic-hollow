@@ -25,6 +25,9 @@ const P = {
   height: { stand: 1.80, crouch: 1.15, prone: 0.55 },
   staminaMax: 100,
   jumpCost: 5,
+  runCost: 9.5,
+  runMin: 14,
+  wadeMaxDepth: 1.05,      // 可涉水最大深度（再深就是墙，不游泳）
   staminaRegen: 11,
 };
 
@@ -56,6 +59,10 @@ export class Player {
     this.onFootstep = opts.onFootstep || null;
     this.lastGroundY = this.pos.y;
     this.inWater = false;
+    this.swimming = false;
+    this.waterDepth = 0;
+    this.wade = 0;
+    this.running = false;
   }
 
   get height() { return this.curHeight; }
@@ -63,7 +70,8 @@ export class Player {
 
   setStance(s) {
     if (this.stance === s) return;
-    if (!this.grounded && s !== STANCE.PRONE) return;   // 空中不允许切换姿态
+    if (this.swimming) return;                          // 水里保持站立漂浮
+    if (!this.grounded) return;                         // 空中不允许切换姿态
     if (s === STANCE.STAND && !this.hasHeadroom(0.35)) return;
     if (s === STANCE.CROUCH && this.stance === STANCE.PRONE) {
       if (!this.hasHeadroom(0.15)) return;
@@ -138,7 +146,8 @@ export class Player {
   }
 
   tryJump() {
-    if (!this.grounded || this.vault) return false;
+    if (!this.grounded || this.vault || this.swimming) return false;
+    if (this.inWater) return false;                 // 水里只能走，不能跳/翻越
     if (this.time - this.lastJumpAt < 0.32) return false;
     if (this.stamina < P.jumpCost) return false;
 
@@ -166,7 +175,7 @@ export class Player {
     for (let iter = 0; iter < 3; iter++) {
       let moved = false;
       for (const c of this.world.colliders) {
-        if (c.maxY <= feet + 0.14) continue;          // 可以踩上去
+        if (c.maxY <= feet + P.stepHeight) continue;   // 低矮台阶/石头可以踩上去
         if (c.minY >= feet + h) continue;             // 在头顶之上
         const dx = this.pos.x - c.cx, dz = this.pos.z - c.cz;
         const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
@@ -222,11 +231,20 @@ export class Player {
     let iz = input.forward || 0;
     const mag = Math.hypot(ix, iz);
     if (mag > 1) { ix /= mag; iz /= mag; }
-    const running = !!input.run && this.stance === STANCE.STAND && mag > 0.1;
+    const wantsRun = (!!input.run || !!input.runTouch) && this.stance === STANCE.STAND && mag > 0.1;
+    const canRun = this.stamina > (this.running ? 2 : P.runMin);
+    // 水里只能走：涉水时禁跑（这是硬规则，不受输入影响）
+    let running = wantsRun && canRun && !this.inWater;
+    this.running = running;
     let maxSpeed = this.stance === STANCE.PRONE ? P.proneSpeed
       : this.stance === STANCE.CROUCH ? P.crouchSpeed
         : (running ? P.runSpeed : P.walkSpeed);
-    if (this.inWater) maxSpeed *= 0.55;
+    if (this.inWater) {
+      // 涉水减速：越深越慢，最慢约 0.45×
+      const k = 1 - Math.min(0.55, this.wade * 0.55);
+      maxSpeed = Math.min(maxSpeed, P.walkSpeed) * k;
+      running = false; this.running = false;
+    }
     if (this.vault) maxSpeed = 0;
 
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
@@ -275,9 +293,11 @@ export class Player {
       this.vel.set(0, 0, 0);
     } else {
       // 水平移动 + 碰撞
+      const prevX = this.pos.x, prevZ = this.pos.z;
       this.pos.x += this.vel.x * dt;
       this.pos.z += this.vel.z * dt;
       this.resolveCollisions();
+      this._prevX = prevX; this._prevZ = prevZ;
 
       this.vy -= P.gravity * dt;
       this.pos.y += this.vy * dt;
@@ -298,11 +318,31 @@ export class Player {
       this.pos.z = Math.max(-126, Math.min(126, this.pos.z));
     }
 
-    // ---- 水 ----
-    const wh = terrainHeight(this.pos.x, this.pos.z);
-    this.inWater = wh < WATER_LEVEL - 0.05 && this.pos.y < WATER_LEVEL + 0.15;
+    // ---- 水：只允许涉水行走（深水是墙，不游泳、不浮起） ----
+    const groundY = terrainHeight(this.pos.x, this.pos.z);
+    const depth = WATER_LEVEL - groundY;
+    this.waterDepth = depth;
+    this.swimming = false;
+    if (depth > 0.12 && this.pos.y < WATER_LEVEL + 0.05) {
+      // 超过可涉水深度：把这一步的位移退回（相当于踩到深水边界被挡住）
+      if (depth > P.wadeMaxDepth) {
+        this.pos.x = this._prevX ?? this.pos.x;
+        this.pos.z = this._prevZ ?? this.pos.z;
+        this.vel.x *= 0.2; this.vel.z *= 0.2;
+        const g2 = terrainHeight(this.pos.x, this.pos.z);
+        if (this.pos.y < g2) { this.pos.y = g2; this.vy = 0; this.grounded = true; }
+      }
+    }
+    const depth2 = WATER_LEVEL - terrainHeight(this.pos.x, this.pos.z);
+    this.waterDepth = depth2;
+    this.inWater = depth2 > 0.12 && this.pos.y < WATER_LEVEL + 0.02;
+    this.wade = this.inWater ? Math.min(1, depth2 / 0.9) : 0;
 
     // ---- 体力 ----
+    if (running) {
+      this.stamina = Math.max(0, this.stamina - P.runCost * dt);
+      this.regenDelay = Math.max(this.regenDelay, 0.55);
+    }
     this.regenDelay -= dt;
     if (this.regenDelay <= 0 && this.stamina < P.staminaMax) {
       this.stamina = Math.min(P.staminaMax, this.stamina + P.staminaRegen * dt);

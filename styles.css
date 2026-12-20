@@ -107,6 +107,23 @@ body.touch .keys-hint{display:none}
 body.touch #btn-settings{right:24px;top:20px}
 body.touch #stats{display:none!important}
 
+.touch-only{display:none!important}
+body.touch .touch-only{display:block!important}
+body.touch .s-group.touch-only{display:block!important}
+body.touch .desk-only{display:none!important}
+
+#drag-hint{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);z-index:36;
+  padding:8px 14px;font-size:10.5px;letter-spacing:.1em;color:#cfe2f0;
+  background:rgba(8,12,16,.66);border:1px solid rgba(170,200,225,.24);border-radius:2px;
+  opacity:0;transition:opacity .3s;pointer-events:none}
+#drag-hint.show{opacity:1}
+
+#perf-note{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:35;
+  padding:7px 14px;font-size:10.5px;letter-spacing:.08em;color:#e3eef7;
+  background:rgba(8,12,16,.62);border-left:2px solid rgba(150,195,225,.6);
+  opacity:0;transition:opacity .35s;pointer-events:none}
+#perf-note.show{opacity:1}
+
 @media (max-width:640px){
   .brand{font-size:10px}
   .load-inner h1{font-size:20px}

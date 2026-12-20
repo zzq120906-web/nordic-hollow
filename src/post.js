@@ -213,12 +213,14 @@ export class PostFX {
         tAO: { value: null }, uAO: { value: 1.0 }, uAODebug: { value: 0.0 }, uAOTexel: { value: new THREE.Vector2(1, 1) },
         uExposure: { value: 1.0 }, uBloom: { value: 0.30 }, uVignette: { value: 0.28 },
         uGrain: { value: 0.022 }, uTime: { value: 0 }, uSat: { value: 1.02 },
+        uUnder: { value: 0.0 }, uUnderColor: { value: new THREE.Color(0.045, 0.135, 0.125) },
         uRes: { value: new THREE.Vector2(1, 1) },
       },
       vertexShader: VERT,
       fragmentShader: /* glsl */`
         uniform sampler2D tSrc, tBloom, tBloom2, tAO;
-        uniform float uExposure, uBloom, uVignette, uGrain, uTime, uSat, uAO, uAODebug;
+        uniform float uExposure, uBloom, uVignette, uGrain, uTime, uSat, uAO, uAODebug, uUnder;
+        uniform vec3 uUnderColor;
         uniform vec2 uAOTexel;
         uniform vec2 uRes;
         varying vec2 vUv;
@@ -252,6 +254,15 @@ export class PostFX {
 
           col *= uExposure;
           col = aces(col);
+
+          // 水下：浑浊吸收 + 边缘压暗，避免“水面以下看到空气”
+          if (uUnder > 0.001) {
+            float lu = dot(col, vec3(0.299, 0.587, 0.114));
+            vec3 murk = uUnderColor * (0.16 + 0.9 * lu);
+            col = mix(col, murk, clamp(uUnder, 0.0, 1.0) * 0.82);
+            float edge = smoothstep(0.18, 0.8, length(dir));
+            col *= mix(1.0, 0.55, clamp(uUnder, 0.0, 1.0) * edge);
+          }
 
           // 自然色彩：轻微饱和与分离色调
           float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -322,7 +333,7 @@ export class PostFX {
       taa.tHist.value = this.accum[this.accumIdx].texture;
       taa.tDepth.value = this.sceneRT.depthTexture;
       taa.uTexel.value.set(1 / this.width, 1 / this.height);
-      taa.uBlend.value = this.hasPrev ? 0.86 : 0.0;
+      taa.uBlend.value = params.under > 0.4 ? 0.55 : (this.hasPrev ? 0.86 : 0.0);
       this.blit(this.taaMat, this.accum[1 - this.accumIdx]);
       src = this.accum[1 - this.accumIdx].texture;
       this.accumIdx = 1 - this.accumIdx;
@@ -374,6 +385,7 @@ export class PostFX {
     u.uBloom.value = params.bloom ?? 0.3;
     u.uVignette.value = params.vignette ?? 0.28;
     u.uGrain.value = params.grain ?? 0.022;
+    u.uUnder.value = params.under ?? 0.0;
     u.uTime.value += params.dt ?? 0.016;
     this.blit(this.finalMat, null);
 

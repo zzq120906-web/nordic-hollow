@@ -163,52 +163,119 @@ function cardGeo(w, h, matrix) {
   return g;
 }
 
-/** 松树：树干 + 分层锥形枝叶（近景再叠少量针叶卡片） */
+/** 两点之间的锥形枝干（基端正好落在 from 上，避免枝条悬空） */
+function branchGeo(from, to, r0, r1, seg = 5) {
+  const dir = new THREE.Vector3().subVectors(to, from);
+  const len = dir.length();
+  if (len < 1e-4) return null;
+  const g = new THREE.CylinderGeometry(r1, r0, len, seg, 1, true);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5);
+  g.applyMatrix4(new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, 1)));
+  return g;
+}
+
+/**
+ * 松树：分段树干 + 实心内芯 + 放射状枝条卡片
+ * 枝条卡片沿径向伸出并向下微垂，尺寸控制在 1~2m，避免出现大块“绿板”
+ */
 export function makePine(rng, height = 12) {
   const trunkParts = [];
   const needleParts = [];
-  const segs = 6;
-  let y = 0, rad = 0.26 + rng() * 0.08;
-  let bendX = 0, bendZ = 0;
-  for (let i = 0; i < segs; i++) {
-    const h = height / segs * (0.9 + rng() * 0.2);
-    const rTop = rad * (1 - (i + 1) / segs * 0.82);
-    const g = new THREE.CylinderGeometry(rTop, rad, h, 8, 1, true);
-    bendX += (rng() - 0.5) * 0.10;
-    bendZ += (rng() - 0.5) * 0.10;
-    g.applyMatrix4(boxMatrix(bendX, y + h / 2, bendZ, 1, 1, 1, 0, (rng() - 0.5) * 0.05, (rng() - 0.5) * 0.05));
-    trunkParts.push(g);
-    y += h * 0.95;
-    rad = rTop;
-  }
-  // 枝叶：一簇压扁的圆锥，半径自下而上递减，边缘错落
   const cardParts = [];
-  const layers = 19;
+  const segs = 7;
+  let y = 0, rad = 0.30 + rng() * 0.07;
+  let bendX = 0, bendZ = 0;
+  const spine = [{ x: 0, y: 0, z: 0 }];
+  for (let i = 0; i < segs; i++) {
+    const h = height / segs * (0.92 + rng() * 0.16);
+    const rTop = rad * (1 - (i + 1) / segs * 0.88);
+    const g = new THREE.CylinderGeometry(rTop, rad, h, 8, 1, true);
+    bendX += (rng() - 0.5) * 0.07;
+    bendZ += (rng() - 0.5) * 0.07;
+    g.applyMatrix4(boxMatrix(bendX, y + h / 2, bendZ, 1, 1, 1, 0, (rng() - 0.5) * 0.04, (rng() - 0.5) * 0.04));
+    trunkParts.push(g);
+    y += h * 0.96;
+    rad = rTop;
+    spine.push({ x: bendX, y, z: bendZ });
+  }
+
+  const cx = (t) => bendX * t;
+  const cz = (t) => bendZ * t;
+  const maxR = height * (0.20 + rng() * 0.045);
+
+  // 内芯：位移过的封闭锥（表面打碎，近看不再是几块大三角）
+  const coreH = height * 0.64;
+  const coreY = height * 0.18;
+  const coreR = maxR * 0.60;
+  const core = new THREE.ConeGeometry(coreR, coreH, 18, 7, false);
+  {
+    const p = core.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), yy = p.getY(i), z = p.getZ(i);
+      const r = Math.hypot(x, z);
+      if (r < 1e-4) continue;
+      const a = Math.atan2(z, x);
+      const k = 1 + 0.24 * Math.sin(a * 3.0 + yy * 1.6) + 0.13 * Math.sin(a * 7.0 - yy * 2.3);
+      p.setXYZ(i, x * k, yy + Math.sin(a * 4.0 + yy * 2.0) * coreH * 0.012, z * k);
+    }
+    core.computeVertexNormals();
+  }
+  core.applyMatrix4(boxMatrix(cx(0.5), coreY + coreH / 2, cz(0.5), 1, 1, 1, 0, rng() * 0.6, 0));
+  needleParts.push(core);
+  const top = new THREE.ConeGeometry(maxR * 0.24, height * 0.26, 12, 3, false);
+  top.applyMatrix4(boxMatrix(cx(0.95), height * 0.86, cz(0.95), 1, 1, 1, 0, 0, 0));
+  needleParts.push(top);
+
+  // 枝条：分层，每层绕干一圈
+  const layers = 11;
   for (let i = 0; i < layers; i++) {
     const t = i / (layers - 1);
-    const ly = height * (0.16 + t * 0.80);
-    const rr = (1.0 - t * 0.90) * (1.75 + rng() * 0.55) + 0.22;
-    const lh = height * (0.13 + rng() * 0.05) * (1.0 - t * 0.30);
-    const jx = (rng() - 0.5) * 0.16, jz = (rng() - 0.5) * 0.16;
-    const cone = new THREE.ConeGeometry(rr, lh, 10, 1, true);
-    cone.applyMatrix4(boxMatrix(bendX * (ly / height) + jx, ly + lh * 0.22, bendZ * (ly / height) + jz,
-      1, 1, 1, 0, rng() * 3.14, (rng() - 0.5) * 0.10));
-    needleParts.push(cone);
-    // 针叶卡片：两层交叉面片，打散圆锥的规则轮廓
-    if (i % 2 === 0) {
-      const cw = rr * 1.45, ch = lh * 1.85;
-      cardParts.push(cardGeo(cw, ch, boxMatrix(
-        bendX * (ly / height) + jx, ly, bendZ * (ly / height) + jz,
-        1, 1, 1, 0, rng() * 3.14, 0)));
-      cardParts.push(cardGeo(cw * 0.9, ch * 0.92, boxMatrix(
-        bendX * (ly / height) + jx, ly, bendZ * (ly / height) + jz,
-        1, 1, 1, 0, rng() * 3.14 + 1.5708, 0)));
+    const ly = height * (0.20 + t * 0.72);
+    const shrink = Math.pow(1 - t, 0.78);
+    const R = (maxR * (0.30 + 0.70 * shrink) + 0.18) * (0.92 + rng() * 0.16);
+    const n = t > 0.88 ? 3 : 6 + Math.floor(rng() * 3);
+    const rot0 = rng() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      const a = rot0 + (k / n) * Math.PI * 2 + (rng() - 0.5) * 0.35;
+      const len = R * (0.72 + rng() * 0.32);
+      const droop = 0.22 + rng() * 0.20;          // 向下垂的角度
+      const bx0 = cx(ly / height), bz0 = cz(ly / height);
+      const dirX = Math.cos(a), dirZ = Math.sin(a);
+      const ex = bx0 + dirX * len, ez = bz0 + dirZ * len;
+      const ey = ly - len * droop;
+      // 枝条本体（细锥，位置从树干外沿到枝尖）
+      const bg = branchGeo(
+        new THREE.Vector3(bx0 + dirX * 0.18, ly, bz0 + dirZ * 0.18),
+        new THREE.Vector3(ex, ey, ez), 0.075, 0.012, 3
+      );
+      if (bg) trunkParts.push(bg);
+      // 针叶卡片：沿枝条方向铺 2~3 张，小尺寸（避免近看是大绿板），带下倾
+      const cw = len * (0.52 + rng() * 0.16);
+      const chh = 0.34 + len * 0.24;
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a, -droop * 1.15, 'YXZ'));
+      m.compose(
+        new THREE.Vector3(bx0 + dirX * len * 0.42, ly - len * droop * 0.42, bz0 + dirZ * len * 0.42),
+        q, new THREE.Vector3(1, 1, 1)
+      );
+      cardParts.push(cardGeo(cw, chh, m));
+      const q2 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a + 1.05, -droop, 'YXZ'));
+      const m2 = new THREE.Matrix4().compose(
+        new THREE.Vector3(bx0 + dirX * len * 0.72, ly - len * droop * 0.7, bz0 + dirZ * len * 0.72),
+        q2, new THREE.Vector3(1, 1, 1)
+      );
+      cardParts.push(cardGeo(cw * 0.8, chh * 0.94, m2));
+      if (rng() < 0.62) {
+        const q3 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, -a - 0.9, -droop * 0.7, 'YXZ'));
+        const m3 = new THREE.Matrix4().compose(
+          new THREE.Vector3(bx0 + dirX * len * 0.9, ly - len * droop * 0.85, bz0 + dirZ * len * 0.9),
+          q3, new THREE.Vector3(1, 1, 1)
+        );
+        cardParts.push(cardGeo(cw * 0.68, chh * 0.78, m3));
+      }
     }
   }
-  // 顶端细锥
-  const tip = new THREE.ConeGeometry(0.28, height * 0.14, 8, 1, true);
-  tip.applyMatrix4(boxMatrix(bendX, height * 0.99, bendZ, 1, 1, 1, 0, 0, 0));
-  needleParts.push(tip);
   return {
     trunk: mergeGeos(trunkParts),
     needles: mergeGeos(needleParts),
@@ -216,42 +283,55 @@ export function makePine(rng, height = 12) {
   };
 }
 
-/** 白桦：白色树干 + 细枝 + 稀疏秋叶 */
+/** 白桦：白色树干 + 自枝根起算的细枝 + 稀疏秋叶 */
 export function makeBirch(rng, height = 10) {
   const trunkParts = [];
   const leafParts = [];
-  const segs = 7;
-  let y = 0, rad = 0.16 + rng() * 0.05;
+  const segs = 8;
+  let y = 0, rad = 0.17 + rng() * 0.04;
   let bx = 0, bz = 0;
   for (let i = 0; i < segs; i++) {
     const h = height / segs;
-    const rTop = rad * 0.86;
-    const g = new THREE.CylinderGeometry(rTop, rad, h, 6, 1, true);
-    bx += (rng() - 0.5) * 0.12;
-    bz += (rng() - 0.5) * 0.12;
-    g.applyMatrix4(boxMatrix(bx, y + h / 2, bz, 1, 1, 1, 0, 0, (rng() - 0.5) * 0.06));
+    const rTop = rad * 0.88;
+    const baseX = bx, baseZ = bz;
+    bx += (rng() - 0.5) * 0.09;
+    bz += (rng() - 0.5) * 0.09;
+    const g = new THREE.CylinderGeometry(rTop, rad, h, 7, 1, true);
+    g.applyMatrix4(boxMatrix((baseX + bx) / 2, y + h / 2, (baseZ + bz) / 2, 1, 1, 1, 0,
+      Math.atan2(bz - baseZ, h) * 0.8, -Math.atan2(bx - baseX, h) * 0.8));
     trunkParts.push(g);
-    // 侧枝（北欧深秋：白桦基本落叶，以枝干骨架为主）
     if (i > 1) {
-      const nb = 2 + Math.floor(rng() * 3);
+      const nb = 2 + Math.floor(rng() * 2);
       for (let k = 0; k < nb; k++) {
         const a = rng() * Math.PI * 2;
-        const bl = 1.4 + rng() * 2.2;
-        const bg = new THREE.CylinderGeometry(0.012, 0.045, bl, 4, 1, true);
-        bg.applyMatrix4(boxMatrix(bx + Math.cos(a) * bl * 0.35, y + h * (0.55 + rng() * 0.5), bz + Math.sin(a) * bl * 0.35,
-          1, 1, 1, -a, Math.PI * 0.36, 0));
-        trunkParts.push(bg);
-        // 细梢
-        const tg = new THREE.CylinderGeometry(0.006, 0.014, bl * 0.6, 3, 1, true);
-        tg.applyMatrix4(boxMatrix(bx + Math.cos(a) * bl * 0.72, y + h * 0.7 + bl * 0.25, bz + Math.sin(a) * bl * 0.72,
-          1, 1, 1, -a, Math.PI * 0.30, 0));
-        trunkParts.push(tg);
-        // 残留的几片黄叶
-        if (rng() < 0.45) {
-          const lm = boxMatrix(
-            bx + Math.cos(a) * bl * 0.8, y + h * 0.72 + bl * 0.2, bz + Math.sin(a) * bl * 0.8,
-            0.55, 0.5, 1, -a, (rng() - 0.5) * 0.6, (rng() - 0.5) * 0.7
-          );
+        const y0 = y + h * (0.55 + rng() * 0.5);
+        const bl = (1.0 + rng() * 1.7) * (1.0 - i / segs * 0.35);
+        const dirX = Math.cos(a), dirZ = Math.sin(a);
+        const sx = bx, sz = bz;
+        const ex = sx + dirX * bl, ez = sz + dirZ * bl;
+        const ey = y0 + bl * (0.45 + rng() * 0.35);
+        const bg = branchGeo(new THREE.Vector3(sx, y0, sz), new THREE.Vector3(ex, ey, ez), 0.038, 0.010, 4);
+        if (bg) trunkParts.push(bg);
+        // 二级细梢
+        const t2 = 0.55 + rng() * 0.3;
+        const mx = sx + dirX * bl * t2, mz = sz + dirZ * bl * t2, my = y0 + (ey - y0) * t2;
+        const a2 = a + (rng() - 0.5) * 1.6;
+        const l2 = bl * (0.32 + rng() * 0.25);
+        const tg = branchGeo(
+          new THREE.Vector3(mx, my, mz),
+          new THREE.Vector3(mx + Math.cos(a2) * l2, my + l2 * 0.55, mz + Math.sin(a2) * l2),
+          0.012, 0.004, 3
+        );
+        if (tg) trunkParts.push(tg);
+        // 秋叶簇：枝梢一圈 2~3 张叶片卡，尺寸 0.5~0.95m，形成真正的树冠
+        const clusters = 2 + (rng() < 0.4 ? 1 : 0);
+        for (let c = 0; c < clusters; c++) {
+          const ll = 0.52 + rng() * 0.42;
+          const lx = ex + (rng() - 0.5) * 0.36;
+          const lyy = ey + (rng() - 0.35) * 0.34;
+          const lz = ez + (rng() - 0.5) * 0.36;
+          const lm = boxMatrix(lx, lyy, lz, ll, ll * (0.82 + rng() * 0.3), 1,
+            rng() * 0.6, (rng() - 0.5) * 1.6, (rng() - 0.5) * 1.6);
           leafParts.push(cardGeo(1, 1, lm));
         }
       }
@@ -259,34 +339,66 @@ export function makeBirch(rng, height = 10) {
     y += h;
     rad = rTop;
   }
+
+  // 树冠补叶：上部 1/3 再铺一圈叶片卡，避免"白杆 + 几颗红点"
+  const crownN = 16;
+  for (let k = 0; k < crownN; k++) {
+    const t = 0.62 + rng() * 0.36;
+    const a = rng() * Math.PI * 2;
+    const rr = (0.5 + rng() * 1.5) * (1.15 - t * 0.7);
+    const ll = 0.55 + rng() * 0.5;
+    const lm = boxMatrix(
+      bx * t + Math.cos(a) * rr, height * t + (rng() - 0.5) * 0.7, bz * t + Math.sin(a) * rr,
+      ll, ll * (0.85 + rng() * 0.35), 1, rng() * 0.8, (rng() - 0.5) * 1.7, (rng() - 0.5) * 1.7
+    );
+    leafParts.push(cardGeo(1, 1, lm));
+  }
   return { trunk: mergeGeos(trunkParts), leaves: mergeGeos(leafParts) };
 }
 
-/** 枯树（无叶） */
+/** 枯树（无叶）：枝条基端严格长在树干上 */
 export function makeDeadTree(rng, height = 7) {
   const parts = [];
-  let y = 0, rad = 0.22;
-  const segs = 5;
+  let y = 0, rad = 0.24;
+  const segs = 6;
   let bx = 0, bz = 0;
+  const nodes = [];
   for (let i = 0; i < segs; i++) {
     const h = height / segs;
-    const rTop = rad * 0.82;
-    const g = new THREE.CylinderGeometry(rTop, rad, h, 6, 1, true);
-    bx += (rng() - 0.5) * 0.18; bz += (rng() - 0.5) * 0.18;
-    g.applyMatrix4(boxMatrix(bx, y + h / 2, bz, 1, 1, 1, 0, 0, (rng() - 0.5) * 0.12));
+    const rTop = rad * 0.84;
+    const baseX = bx, baseZ = bz;
+    bx += (rng() - 0.5) * 0.14;
+    bz += (rng() - 0.5) * 0.14;
+    const g = new THREE.CylinderGeometry(rTop, rad, h, 7, 1, true);
+    g.applyMatrix4(boxMatrix((baseX + bx) / 2, y + h / 2, (baseZ + bz) / 2, 1, 1, 1, 0,
+      Math.atan2(bz - baseZ, h) * 0.7, -Math.atan2(bx - baseX, h) * 0.7));
     parts.push(g);
-    if (i >= 1) {
-      const n = 2 + Math.floor(rng() * 2);
-      for (let k = 0; k < n; k++) {
-        const a = rng() * Math.PI * 2;
-        const bl = 0.9 + rng() * 2.0;
-        const bg = new THREE.CylinderGeometry(0.02, 0.055, bl, 4, 1, true);
-        bg.applyMatrix4(boxMatrix(bx + Math.cos(a) * bl * 0.4, y + h * 0.5 + rng() * h * 0.4, bz + Math.sin(a) * bl * 0.4,
-          1, 1, 1, -a, 0.9 + rng() * 0.5, 0));
-        parts.push(bg);
+    nodes.push({ x: (baseX + bx) / 2, y: y + h / 2, z: (baseZ + bz) / 2, r: (rad + rTop) / 2 });
+    y += h; rad = rTop;
+  }
+  for (let i = 2; i < nodes.length; i++) {
+    const nd = nodes[i];
+    const n = 2 + Math.floor(rng() * 2);
+    for (let k = 0; k < n; k++) {
+      const a = rng() * Math.PI * 2;
+      const bl = (0.7 + rng() * 1.9) * (1 - i / nodes.length * 0.3);
+      const ex = nd.x + Math.cos(a) * bl, ez = nd.z + Math.sin(a) * bl;
+      const ey = nd.y + bl * (0.55 + rng() * 0.7);
+      const bg = branchGeo(new THREE.Vector3(nd.x, nd.y, nd.z), new THREE.Vector3(ex, ey, ez), nd.r * 0.5, 0.008, 4);
+      if (bg) parts.push(bg);
+      if (rng() < 0.55) {
+        const a2 = a + (rng() - 0.5) * 1.3;
+        const l2 = bl * (0.35 + rng() * 0.3);
+        const t2 = 0.6 + rng() * 0.3;
+        const mx = nd.x + Math.cos(a) * bl * t2, mz = nd.z + Math.sin(a) * bl * t2, my = nd.y + bl * (0.55 + 0) * t2;
+        const tg = branchGeo(
+          new THREE.Vector3(mx, my, mz),
+          new THREE.Vector3(mx + Math.cos(a2) * l2, my + l2 * (0.7 + rng() * 0.4), mz + Math.sin(a2) * l2),
+          0.014, 0.004, 3
+        );
+        if (tg) parts.push(tg);
       }
     }
-    y += h; rad = rTop;
   }
   return mergeGeos(parts);
 }
@@ -310,35 +422,58 @@ export function makeRockGeo(rng, detail = 2) {
   return g;
 }
 
-/** 芦苇（水边） */
+/** 芦苇（水边）：真几何丛生 —— 8~10 根细茎 + 顶部叶片 + 褐色穗头 */
 export class Reeds {
   constructor(scene, blocked) {
-    const reedTex = texReeds();
     this.mat = new THREE.MeshStandardMaterial({
-      map: reedTex,
-      alphaTest: 0.45,
-      side: THREE.DoubleSide,
-      roughness: 0.95,
-      metalness: 0.0,
-      color: 0xd8cfb4,
+      color: 0x6f6844, roughness: 1.0, metalness: 0.0, side: THREE.DoubleSide,
     });
-    this.geo = mergeGeos([
-      cardGeo(1, 1, boxMatrix(0, 0.5, 0, 1, 1, 1, 0, 0, 0)),
-      cardGeo(1, 1, boxMatrix(0, 0.5, 0, 1, 1, 1, Math.PI / 2, 0, 0)),
-    ]);
+    const parts = [];
+    const rng = mulberry32(9182);
+    const stems = 7;
+    for (let i = 0; i < stems; i++) {
+      const a = (i / stems) * Math.PI * 2 + rng() * 0.4;
+      const r0 = 0.02 + rng() * 0.06;
+      const h = 0.55 + rng() * 0.42;
+      const lean = 0.07 + rng() * 0.14;
+      const x0 = Math.cos(a) * r0, z0 = Math.sin(a) * r0;
+      const tx = x0 + Math.cos(a) * lean, tz = z0 + Math.sin(a) * lean;
+      const g = branchGeo(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(tx, h, tz), 0.010, 0.004, 3);
+      if (g) parts.push(g);
+      // 穗头（很小的细锥，只有部分茎结穗）
+      if (rng() < 0.7) {
+        const head = new THREE.ConeGeometry(0.018, 0.11, 4, 1, false);
+        head.applyMatrix4(boxMatrix(tx, h + 0.03, tz, 1, 1, 1, 0,
+          (rng() - 0.5) * 0.25, (rng() - 0.5) * 0.25));
+        parts.push(head);
+      }
+      // 叶片：细长窄片，从茎中部斜向上再下垂
+      for (let k = 0; k < 2; k++) {
+        const ba = a + (k === 0 ? 1.0 : -1.5) + (rng() - 0.5) * 0.5;
+        const by = h * (0.35 + rng() * 0.3);
+        const bl = 0.26 + rng() * 0.2;
+        const lm = new THREE.Matrix4();
+        const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -ba, -0.55 - rng() * 0.3, 'YXZ'));
+        lm.compose(
+          new THREE.Vector3(tx + Math.cos(ba) * bl * 0.42, by + bl * 0.22, tz + Math.sin(ba) * bl * 0.42),
+          qq, new THREE.Vector3(1, 1, 1)
+        );
+        parts.push(cardGeo(0.034, bl, lm));
+      }
+    }
+    this.geo = mergeGeos(parts);
     this.blocked = blocked || (() => false);
     this.rng = mulberry32(777);
     this.mesh = null;
   }
   build(center, radius = 60) {
     const rng = this.rng;
-    const mats = [];
+    const items = [];
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
-    const n = 900;
+    const n = 420;
     let count = 0;
-    const items = [];
     for (let i = 0; i < n * 4 && count < n; i++) {
       const a = rng() * Math.PI * 2;
       const r = Math.sqrt(rng()) * radius;
@@ -346,12 +481,12 @@ export class Reeds {
       const z = center.z + Math.sin(a) * r;
       const w = surfaceWeights(x, z);
       const dh = w.h - WATER_LEVEL;
-      if (dh < -0.55 || dh > 0.35) continue;
+      if (dh < -0.55 || dh > 0.30) continue;
       if (this.blocked(x, z)) continue;
-      const h = 0.9 + rng() * 1.1;
-      e.set(0, rng() * Math.PI, (rng() - 0.5) * 0.2);
+      const h = 0.85 + rng() * 0.85;
+      e.set(0, rng() * Math.PI * 2, (rng() - 0.5) * 0.12);
       q.setFromEuler(e);
-      m.compose(new THREE.Vector3(x, w.h - 0.1, z), q, new THREE.Vector3(h * 0.6, h, h * 0.6));
+      m.compose(new THREE.Vector3(x, w.h - 0.06, z), q, new THREE.Vector3(h * 0.8, h, h * 0.8));
       items.push(m.clone());
       count++;
     }
