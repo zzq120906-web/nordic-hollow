@@ -131,6 +131,8 @@ async function init() {
   const qp = new URLSearchParams(location.search);
   const forceTier = qp.get('tier');
   state.tier = (forceTier && TIERS[forceTier]) ? forceTier : (saved && TIERS[saved] ? saved : (isMobile ? 'low' : 'medium'));
+  // 玩家显式指定过档位（URL / 设置里点过）→ 不再自动降分辨率，保证"选了什么就是什么"
+  state.manualTier = !!(forceTier && TIERS[forceTier]);
   state.quality = { ...TIERS[state.tier] };
   // 去掉 tier 参数，避免以后在设置里切档位时被 URL 里的旧档位压回去
   if (forceTier) {
@@ -200,6 +202,15 @@ async function init() {
   player = new Player(camera, world, {
     onFootstep: (stance, running) => {},
   });
+  // 切画质会重建管线并刷新页面：把玩家位置/视角接回来，不至于"一点画质就被传回出生点"
+  try {
+    const rs = JSON.parse(sessionStorage.getItem('nh_resume') || 'null');
+    if (rs && Number.isFinite(rs.x)) {
+      player.pos.set(rs.x, rs.y, rs.z);
+      player.yaw = rs.yaw || 0; player.pitch = rs.pitch || 0;
+    }
+    sessionStorage.removeItem('nh_resume');
+  } catch (e) {}
   world.grass.rebuild(player.pos);
   mark('grass.rebuild');
   world.tallGrass.rebuild(player.pos);
@@ -497,6 +508,7 @@ function setQuality(tier) {
   if (!TIERS[tier] || tier === state.tier) return;
   const next = TIERS[tier];
   store.set('nr.tier', tier);
+  state.manualTier = true;
   // 立刻给出反馈（设置面板高亮 + HUD 标签），随后重建植被与光追体素
   state.tier = tier;
   state.quality = { ...next };
@@ -512,6 +524,11 @@ function setQuality(tier) {
   // 显式把 tier 写进 URL（init 会再把它清掉并落到 localStorage），避免被旧参数压回原档
   const qp = new URLSearchParams(location.search);
   qp.set('tier', tier);
+  try {
+    sessionStorage.setItem('nh_resume', JSON.stringify({
+      x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw, pitch: player.pitch,
+    }));
+  } catch (e) {}
   setTimeout(() => { location.replace(location.pathname + '?' + qp.toString()); }, 260);
 }
 
@@ -714,6 +731,11 @@ function checkAutoQuality() {
   const now = performance.now();
   const base = TIERS[state.tier].pixelRatio;
   if (now - autoLastAdjust < 7000) return;
+  // 玩家手动选过档位：只提示，不偷偷降分辨率（否则"点了超高还是中"）
+  if (state.manualTier) {
+    if (avg < 22) { autoLastAdjust = now; notePerf('当前档位偏重（' + Math.round(avg) + ' FPS），可在设置里下调画质'); }
+    return;
+  }
   if (avg < 26 && state.quality.pixelRatio > base * 0.62) {
     state.quality.pixelRatio = Math.max(base * 0.6, state.quality.pixelRatio - 0.12);
     if (avg < 19 && state.quality.ssao) state.quality.ssao = false;
