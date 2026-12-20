@@ -132,7 +132,7 @@ async function init() {
   const forceTier = qp.get('tier');
   state.tier = (forceTier && TIERS[forceTier]) ? forceTier : (saved && TIERS[saved] ? saved : (isMobile ? 'low' : 'medium'));
   // 玩家显式指定过档位（URL / 设置里点过）→ 不再自动降分辨率，保证"选了什么就是什么"
-  state.manualTier = !!(forceTier && TIERS[forceTier]);
+  state.manualTier = !!(forceTier && TIERS[forceTier]) || store.get('nr.manual') === '1';
   state.quality = { ...TIERS[state.tier] };
   // 去掉 tier 参数，避免以后在设置里切档位时被 URL 里的旧档位压回去
   if (forceTier) {
@@ -508,6 +508,7 @@ function setQuality(tier) {
   if (!TIERS[tier] || tier === state.tier) return;
   const next = TIERS[tier];
   store.set('nr.tier', tier);
+  store.set('nr.manual', '1');
   state.manualTier = true;
   // 立刻给出反馈（设置面板高亮 + HUD 标签），随后重建植被与光追体素
   state.tier = tier;
