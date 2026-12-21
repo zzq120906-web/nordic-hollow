@@ -1,0 +1,6 @@
+ONLINE V 5dd64526,5dd64526
+shot live_pond
+shot live_barn
+shot live_house
+shot live_well
+ERRS none

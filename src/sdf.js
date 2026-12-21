@@ -392,8 +392,11 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
             cos(vWPos.z * 1.1 - tl * 0.8) * 0.05 + cos(vWPos.z * 2.7 + tl * 1.2) * 0.02));
           float Fl = 0.02 + 0.98 * pow(1.0 - max(dot(Nl, Vl), 0.0), 5.0);
           vec3 skyL = skySample(reflect(-Vl, Nl));
-          vec3 bodyL = mix(vec3(0.055, 0.080, 0.088), skyL * 0.55, 0.45);
-          vec3 colL = mix(bodyL, skyL, clamp(Fl * 1.18, 0.0, 0.90));
+          // 和高质量水面同一套「偏冷的暗镜面」处理，否则手机端掠射角会糊成一片奶白
+          float skLumL = dot(skyL, vec3(0.299, 0.587, 0.114));
+          skyL = mix(skyL, vec3(skLumL), 0.30) * vec3(0.58, 0.67, 0.82);
+          vec3 bodyL = mix(vec3(0.042, 0.060, 0.068), skyL * 0.42, 0.38);
+          vec3 colL = mix(bodyL, skyL * 0.90, clamp(Fl * 0.92, 0.0, 0.70));
           float aL = smoothstep(0.10, 0.85, depth + 0.22 * (sin(vWPos.x * 0.7 + vWPos.z * 0.9) * 0.5));
           gl_FragColor = vec4(colL, aL * uOpacity);
           return;
@@ -559,6 +562,8 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
   });
   return mat;
 }
+
+
 
 
 
