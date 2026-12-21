@@ -319,6 +319,25 @@ export class Container {
     const self = this;
     const hw0 = this.size.w / 2 + 0.04, hd0 = this.size.d / 2 + 0.04;
     const cols = mgr.world.colliders;
+
+    /* 0) 支撑面探测：站在台基 / 楼板 / 桌面上的容器，先把它抬到那个台面顶上。
+       否则下面那步"推出重叠"会把身下的整块台基当成障碍物，把箱子一路推到房子外面。 */
+    if (spot.snap !== false) {
+      const base = this.y;
+      let sup = base;
+      for (const o of cols) {
+        if (o.cid === self.id) continue;
+        const top = o.maxY;
+        if (top <= base + 0.02 || top - base > 0.85) continue;   // 只认脚下一步以内的台面
+        const c = Math.cos(o.yaw), s = Math.sin(o.yaw);
+        const lx = (this.x - o.cx) * c - (this.z - o.cz) * s;
+        const lz = (this.x - o.cx) * s + (this.z - o.cz) * c;
+        if (Math.abs(lx) > o.hx + 0.02 || Math.abs(lz) > o.hz + 0.02) continue;
+        if (top > sup) sup = top;
+      }
+      if (sup > base) this.y = sup + 0.012;
+    }
+
     for (let it = 0; it < 16; it++) {
       let moved = false;
       for (const o of cols) {
@@ -350,7 +369,65 @@ export class Container {
         const wx = this.x + lx * c + lz * s, wz = this.z - lx * s + lz * c;
         hMax = Math.max(hMax, terrainHeight(wx, wz));
       }
-      this.y = hMax + 0.012;
+      // 已经站在台面上（第 0 步探测到的支撑面）就不要被地形拉下去
+      this.y = Math.max(this.y, hMax + 0.012);
+    }
+
+    /* 2) 墙体救援：容器不许插进墙里。
+       上面那轮推挤用的是世界轴近似，柜子/箱子是带 yaw 的长方体，斜着贴墙时会被漏掉。
+       这里用 SAT 的最小平移向量（MTV）把容器沿"最短出路"挪出去，位移最小、方向自然，
+       既不会把箱子推进墙里，也不会把墙角的东西硬拖到房间中央。 */
+    {
+      // 两个带 yaw 的 OBB 的穿透深度 / 最短分离向量
+      const span = (cx, cz, hx, hz, yaw, ax, az) => {
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        let mn = 1e9, mx = -1e9;
+        for (let k = 0; k < 4; k++) {
+          const px = (k < 2 ? -hx : hx), pz = (k % 2 ? -hz : hz);
+          const wx2 = cx + px * c + pz * s, wz2 = cz - px * s + pz * c;
+          const d = wx2 * ax + wz2 * az;
+          if (d < mn) mn = d;
+          if (d > mx) mx = d;
+        }
+        return [mn, mx];
+      };
+      const mtv = (o) => {
+        const ca = Math.cos(this.yaw), sa = Math.sin(this.yaw);
+        const cb = Math.cos(o.yaw), sb = Math.sin(o.yaw);
+        const axes = [[ca, -sa], [sa, ca], [cb, -sb], [sb, cb]];
+        let best = null;
+        for (const [ax, az] of axes) {
+          const [a0, a1] = span(this.x, this.z, hw0, hd0, this.yaw, ax, az);
+          const [b0, b1] = span(o.cx, o.cz, o.hx, o.hz, o.yaw, ax, az);
+          const ov = Math.min(a1, b1) - Math.max(a0, b0);
+          if (ov <= 0) return null;                       // 有分离轴 → 没重叠
+          if (!best || ov < best.ov) {
+            const d = (this.x * ax + this.z * az) - (o.cx * ax + o.cz * az);
+            best = { ov, ax, az, sg: d >= 0 ? 1 : -1 };
+          }
+        }
+        return best;
+      };
+      const isWall = (o) => {
+        if (o.cid === self.id) return false;
+        if (o.maxY - o.minY < 0.75) return false;          // 矮墩/台阶不算墙
+        if (Math.min(o.hx, o.hz) > 0.85) return false;     // 大块台基不算墙
+        if (o.maxY <= this.y + 0.16) return false;         // 地面/楼板不是墙
+        if (o.minY >= this.y + this.size.h - 0.08) return false;  // 头顶横梁
+        return true;
+      };
+      for (let it = 0; it < 8; it++) {
+        let moved = false;
+        for (const o of cols) {
+          if (!isWall(o)) continue;
+          const m = mtv(o);
+          if (!m) continue;
+          this.x += m.ax * m.sg * (m.ov + 0.12);
+          this.z += m.az * m.sg * (m.ov + 0.12);
+          moved = true;
+        }
+        if (!moved) break;
+      }
     }
 
     const grp = new THREE.Group();

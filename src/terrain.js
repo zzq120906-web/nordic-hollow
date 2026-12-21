@@ -7,7 +7,7 @@ import { NOISE_GLSL } from './glsl.js';
    ===================================================================== */
 
 export const WORLD_SIZE = 260;
-export const WATER_LEVEL = -0.30;
+export const WATER_LEVEL = -0.38;
 const HALF = WORLD_SIZE / 2;
 
 /* 道路网：主路 / 次路（碎石） / 小径（土径）
@@ -545,10 +545,13 @@ export function createTerrainMaterial(maskTex) {
 
           // 潮湿：靠近水面/水坑的位置变光滑，局部积水
           float wet = smoothstep(2.30, 0.05, vWPos.y - uWaterY) * uWetness;
+          // 水线附近一条明显的"湿泥圈"：把岸线压暗，水面才不会看着像浮在草皮上的板子
+          float wetEdge = smoothstep(0.75, 0.02, vWPos.y - uWaterY) * uWetness;
           float puddle = smoothstep(0.62, 0.78, tn_fbm(wxz * 0.42 + 3.1) * 0.8 + 0.1)
                        * smoothstep(0.9, 0.25, vWPos.y - uWaterY) * uWetness;
           wet = max(wet, puddle * 0.85);
           albedo.rgb *= mix(1.0, 0.82, wet * 0.80);
+          albedo.rgb *= mix(1.0, 0.60, wetEdge * 0.90);
           rough = mix(rough, 0.80, clamp(wet, 0.0, 1.0));
           return vec4(albedo.rgb, clamp(wet, 0.0, 1.0));
         }`)

@@ -52,12 +52,16 @@ export class AudioSystem {
       const ctx = new AC({ latencyHint: 'interactive' });
       this.ctx = ctx;
 
+      /* 只做"防爆表"的限幅，不做整体压缩。
+         以前 threshold=-15 / ratio=5：脚步、开箱这种 0.1 量级的瞬时峰值一过阈值，
+         压缩器会把整条总线的增益一起拉下来，风声雨声就"断一下"。
+         现在阈值压到 -5，日常音量根本碰不到，只有真爆表时才压。 */
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -15;
-      comp.knee.value = 14;
-      comp.ratio.value = 5;
-      comp.attack.value = 0.004;
-      comp.release.value = 0.26;
+      comp.threshold.value = -5;
+      comp.knee.value = 4;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.012;
+      comp.release.value = 0.35;
       comp.connect(ctx.destination);
 
       this.out = ctx.createGain();
@@ -79,7 +83,7 @@ export class AudioSystem {
       this.amb.gain.value = 1;
       this.amb.connect(this.ambMuff);
 
-      this.noise = this._makeNoise(2.6);
+      this.noise = this._makeNoise();
       this._buildAmbient();
       this.ready = true;
     } catch (e) {
@@ -118,20 +122,32 @@ export class AudioSystem {
 
   /* ---------------- 噪声素材 ---------------- */
 
-  _makeNoise(seconds = 2.6) {
+  _makeNoise(seconds = 3.4) {
     const ctx = this.ctx;
     const sr = ctx.sampleRate;
     const n = Math.floor(sr * seconds);
-    const buf = ctx.createBuffer(1, n, sr);
-    const d = buf.getChannelData(0);
+    const fade = Math.floor(sr * 0.35);          // 首尾交叉淡化的长度
+    const raw = new Float32Array(n + fade);
     // 轻粉噪：三个一阶低通叠加，比白噪更"自然"
     let b0 = 0, b1 = 0, b2 = 0;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n + fade; i++) {
       const w = Math.random() * 2 - 1;
       b0 = 0.99765 * b0 + w * 0.0990460;
       b1 = 0.96300 * b1 + w * 0.2965164;
       b2 = 0.57000 * b2 + w * 1.0526913;
-      d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.22;
+      raw[i] = (b0 + b1 + b2 + w * 0.1848) * 0.22;
+    }
+    /* 无缝循环：把尾巴 0.35s 和开头 0.35s 等功率交叉淡化。
+       以前直接 loop 一段原始噪声，接缝处波形不连续，每 2.6s 就有一次"咔/断"，
+       风、雨、通风、搜刮摩擦四条常驻声全都挂在同一个 buffer 上。 */
+    const buf = ctx.createBuffer(1, n, sr);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = raw[i];
+    for (let i = 0; i < fade; i++) {
+      const t = i / fade;
+      const a = Math.cos(t * Math.PI * 0.5);     // 等功率淡化
+      const b = Math.sin(t * Math.PI * 0.5);
+      d[n - fade + i] = raw[n - fade + i] * a + raw[i] * b;
     }
     return buf;
   }
@@ -251,6 +267,17 @@ export class AudioSystem {
     if (!this.ready) return;
     this._t += dt;
     this._ambAcc += dt;
+
+    /* 上下文看门狗：切后台 / 系统省电 会把 AudioContext 挂成 suspended，
+       表现就是"声音断一下然后过一会儿才回来"。这里每秒最多拉一次。 */
+    this._wdAcc = (this._wdAcc || 0) + dt;
+    if (this._wdAcc > 1.0) {
+      this._wdAcc = 0;
+      try {
+        if (this.ctx.state !== 'running' && this.enabled && !this.paused) this.ctx.resume();
+      } catch (e) {}
+    }
+
     // 环境层 12Hz 更新足够（参数都是 setTargetAtTime 平滑的）
     if (this._ambAcc < 0.083) return;
     const step = this._ambAcc;

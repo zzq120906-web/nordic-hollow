@@ -373,8 +373,8 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         float hnorm = (hgt.r * 255.0 * 256.0 + hgt.g * 255.0) / 65535.0;
         float terrainY = mix(-8.0, 24.0, hnorm);
         float depth = uWaterY - terrainY;
-        // 只有真正积水（深于 12cm）才出水，低洼湿地不会糊成一层灰膜
-        if (depth <= 0.015) discard;
+        // 只有真正积水（深于 3cm）才出水，低洼湿地不会糊成一层灰膜
+        if (depth <= 0.030) discard;
         // 地堡基坑/坡道：挖到水面以下但坑底是干的（轻量档也必须排除）
         if (uPitB.w > 0.5) {
           vec2 dqp = vWPos.xz - uPitA.xy;
@@ -397,9 +397,11 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
           skyL = mix(skyL, vec3(skLumL), 0.30) * vec3(0.58, 0.67, 0.82);
           vec3 bodyL = mix(vec3(0.042, 0.060, 0.068), skyL * 0.42, 0.38);
           vec3 colL = mix(bodyL, skyL * 0.90, clamp(Fl * 0.92, 0.0, 0.70));
-          float bandL = 1.0 - smoothstep(0.02, 0.20, depth);
+          float bandL = 1.0 - smoothstep(0.02, 0.26, depth);
           colL = mix(colL, vec3(0.60, 0.64, 0.66), bandL * 0.45);
-          float aL = smoothstep(0.015, 0.55, depth + 0.16 * (sin(vWPos.x * 0.7 + vWPos.z * 0.9) * 0.5));
+          // 浅水半透、深水才不透明：一带就透明显得"水面浮在岸上"，透出水下泥面才像真水
+          float aL = smoothstep(0.03, 0.62, depth + 0.16 * (sin(vWPos.x * 0.7 + vWPos.z * 0.9) * 0.5));
+          aL *= 0.76 + 0.24 * smoothstep(0.25, 1.05, depth);
           gl_FragColor = vec4(colL, aL * uOpacity);
           return;
         }
@@ -521,7 +523,7 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
           // 掠射角真反射更强，正视水面向下时几乎看不到倒影
           vec3 Vd = normalize(cameraPosition - vWPos);
           float graze = smoothstep(0.04, 0.62, 1.0 - abs(Vd.y));
-          reflCol = mix(reflCol, planar, clamp(pk * (0.35 + 0.60 * graze), 0.0, 0.95));
+          reflCol = mix(reflCol, planar, clamp(pk * (0.52 + 0.72 * graze), 0.0, 0.97));
         }
 
         // 折射：按水深估算水底颜色（避免体素代理造成的色带）
@@ -562,26 +564,31 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         {
           float fN = tn_fbm(vWPos.xz * 3.4 + vec2(uTime * 0.06, -uTime * 0.045));
           float fN2 = tn_fbm(vWPos.xz * 11.0 - vec2(uTime * 0.12, uTime * 0.08));
-          float band = 1.0 - smoothstep(0.015, 0.16 + 0.06 * sin(uTime * 0.6), depN);
+          float band = 1.0 - smoothstep(0.015, 0.11 + 0.04 * sin(uTime * 0.6), depN);
           float foam = band * (0.35 + 0.65 * smoothstep(0.35, 0.85, fN * 0.65 + fN2 * 0.45));
-          col = mix(col, vec3(0.62, 0.66, 0.68), clamp(foam, 0.0, 1.0) * 0.55);
+          col = mix(col, vec3(0.62, 0.66, 0.68), clamp(foam, 0.0, 1.0) * 0.24);
         }
 
         // 浅滩：靠近岸线时把水色混向"湿泥"，让水陆交界是一条渐变的湿痕
-        float shallow = 1.0 - smoothstep(0.0, 0.38, depN);
+        float shallow = 1.0 - smoothstep(0.0, 0.55, depN);
         vec3 wetMud = vec3(0.080, 0.072, 0.058) * (0.62 + 0.5 * max(uSunDir.y, 0.0));
-        col = mix(col, wetMud, shallow * 0.46);
+        col = mix(col, wetMud, shallow * 0.55);
 
         // 岸边湿痕（极轻），只在最浅的一圈出现
-        float shore = smoothstep(0.02, 0.09, depth) * (1.0 - smoothstep(0.09, 0.30, depth));
+        float shore = smoothstep(0.02, 0.09, depth) * (1.0 - smoothstep(0.09, 0.40, depth));
         col = mix(col, vec3(0.26, 0.26, 0.24) * (0.5 + 0.5 * tn_fbm(vWPos.xz * 3.0)), shore * 0.08);
+
+        // 水线压暗：最浅的一圈不能比岸还亮，否则整片水会像一块浮在地上的板
+        col *= mix(0.50, 1.0, smoothstep(0.03, 0.42, depth));
 
         float fogF = 1.0 - exp(-pow(uFogDensity * dist, 2.0));
         col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
 
         // 水深不足就完全不出水面：低洼旱地不再被水面平面覆盖。
-        // 淡入区间拉长，让水/岸的交界是一条湿痕而不是硬切的分界线
-        float alpha = smoothstep(0.005, 0.11, depN + 0.06 * (tn_fbm(vWPos.xz * 1.3) - 0.5)) * (0.90 + 0.10 * smoothstep(0.4, 1.6, depth));
+        // 淡入区间拉长，让水/岸的交界是一条湿痕而不是硬切的分界线；
+        // 浅水压低不透明度（透出水下泥面），深水才接近不透明——这样水面不会像一块"浮在草上的板子"
+        float alpha = smoothstep(0.020, 0.30, depN + 0.06 * (tn_fbm(vWPos.xz * 1.3) - 0.5))
+                    * (0.76 + 0.24 * smoothstep(0.25, 1.05, depth));
         // 水域遮罩：河道 + 水池（形状由地形深度自然决定，不再用圆弧硬切）
         float jitter = 1.5 * (tn_fbm(vWPos.xz * 0.33) - 0.5);
         float mK = 0.0;
@@ -606,6 +613,7 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
   });
   return mat;
 }
+
 
 
 
