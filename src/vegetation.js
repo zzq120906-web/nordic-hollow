@@ -334,7 +334,7 @@ export function makeBirch(rng, height = 10) {
           const u = 0.42 + si * 0.29;
           const px = sx + (ex - sx) * u, py = y0 + (ey - y0) * u, pz = sz + (ez - sz) * u;
           for (let c = 0; c < 2; c++) {
-            const ll = 0.52 + rng() * 0.38;
+            const ll = 0.40 + rng() * 0.26;
             const lm = boxMatrix(
               px + (rng() - 0.5) * 0.34, py + (rng() - 0.45) * 0.26, pz + (rng() - 0.5) * 0.34,
               ll, ll * (0.82 + rng() * 0.3), 1,
@@ -349,21 +349,22 @@ export function makeBirch(rng, height = 10) {
     rad = rTop;
   }
 
-  // 树冠：卵形体积内均匀铺叶片卡（真实树冠轮廓，杜绝"白杆 + 几颗红点"）
-  const crownN = 150;
-  const cy = height * 0.66, ry = height * 0.34, rx = 2.35, rz = 2.35;
+  // 树冠：卵形体积内铺"交叉双片"叶簇（叶片小而多，交叉成团，避免一片片绿纸屑）
+  const crownN = 235;
+  const cy = height * 0.64, ry = height * 0.35, rx = 2.10, rz = 2.10;
   for (let k = 0; k < crownN; k++) {
     const u = rng() * 2 - 1;
     const th = rng() * Math.PI * 2;
     const sh = Math.sqrt(Math.max(0, 1 - u * u));
-    const s = 0.30 + Math.pow(rng(), 0.42) * 0.70;
+    const s = 0.26 + Math.pow(rng(), 0.40) * 0.74;
     const px = bx * 0.7 + Math.cos(th) * sh * rx * s;
     const py = cy + u * ry * s;
     const pz = bz * 0.7 + Math.sin(th) * sh * rz * s;
-    const ll = 0.62 + rng() * 0.52;
-    const lm = boxMatrix(px, py, pz, ll, ll * (0.85 + rng() * 0.32), 1,
-      rng() * 0.8, (rng() - 0.5) * 1.9, (rng() - 0.5) * 1.9);
-    leafParts.push(cardGeo(1, 1, lm));
+    const ll = 0.42 + rng() * 0.30;
+    const hh = ll * (0.85 + rng() * 0.32);
+    const yaw = rng() * 0.9, tilt = (rng() - 0.5) * 1.5, roll = (rng() - 0.5) * 1.5;
+    leafParts.push(cardGeo(1, 1, boxMatrix(px, py, pz, ll, hh, 1, yaw, tilt, roll)));
+    leafParts.push(cardGeo(1, 1, boxMatrix(px, py, pz, ll, hh, 1, yaw + Math.PI / 2, -tilt * 0.7, roll * 0.6)));
   }
   return { trunk: mergeGeos(trunkParts), leaves: mergeGeos(leafParts) };
 }

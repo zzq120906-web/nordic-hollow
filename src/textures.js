@@ -475,15 +475,18 @@ export function texAutumnLeaves() {
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       const u = x / S, v = y / S;
-      // 一簇小叶片：用圆形掩码叠加
+      // 一簇秋叶：22 片小叶螺旋散开 + 叶间留缝
       let a = 0, sh = 0;
-      for (let k = 0; k < 5; k++) {
-        const cx = 0.5 + Math.cos(k * 2.3) * 0.24, cy = 0.5 + Math.sin(k * 1.7) * 0.24;
-        const d = Math.hypot(u - cx, v - cy);
-        const leaf = smoothstep(0.16, 0.04, d);
-        const jag = pnoise(u * 26 + k * 5, v * 26, 32) * 0.35;
-        a = Math.max(a, clamp01(leaf + jag * 0.2));
-        sh = Math.max(sh, leaf * (0.7 + pnoise(u * 12 + k, v * 12, 16) * 0.4));
+      for (let k = 0; k < 22; k++) {
+        const ang = k * 2.39996;
+        const rr = 0.05 + 0.32 * Math.sqrt((k + 0.5) / 22);
+        const cx = 0.5 + Math.cos(ang) * rr, cy = 0.5 + Math.sin(ang) * rr;
+        const rad = 0.045 + 0.028 * (((k * 7) % 5) / 4);
+        const d = Math.hypot(u - cx, (v - cy) * 1.18);
+        const jag = pnoise(u * 34 + k * 3.1, v * 34, 32) * 0.30;
+        const leaf = smoothstep(rad, rad * 0.42, d + jag * rad * 0.8);
+        a = Math.max(a, leaf);
+        sh = Math.max(sh, leaf * (0.62 + pnoise(u * 16 + k, v * 16, 16) * 0.5));
       }
       const i = (y * S + x) * 4;
       data[i] = clamp01(0.30 + sh * 0.30) * 255;
@@ -506,13 +509,17 @@ export function texGreenLeaves() {
     for (let x = 0; x < S; x++) {
       const u = x / S, v = y / S;
       let a = 0, sh = 0;
-      for (let k = 0; k < 5; k++) {
-        const cx = 0.5 + Math.cos(k * 2.3) * 0.24, cy = 0.5 + Math.sin(k * 1.7) * 0.24;
-        const d = Math.hypot(u - cx, v - cy);
-        const leaf = smoothstep(0.16, 0.04, d);
-        const jag = pnoise(u * 26 + k * 5, v * 26, 32) * 0.35;
-        a = Math.max(a, clamp01(leaf + jag * 0.2));
-        sh = Math.max(sh, leaf * (0.7 + pnoise(u * 12 + k, v * 12, 16) * 0.4));
+      // 一簇小叶子：22 片小叶按向日葵螺旋散开，叶间留缝（近看是叶簇，不是一颗大圆斑）
+      for (let k = 0; k < 22; k++) {
+        const ang = k * 2.39996;
+        const rr = 0.05 + 0.32 * Math.sqrt((k + 0.5) / 22);
+        const cx = 0.5 + Math.cos(ang) * rr, cy = 0.5 + Math.sin(ang) * rr;
+        const rad = 0.045 + 0.028 * (((k * 7) % 5) / 4);
+        const d = Math.hypot(u - cx, (v - cy) * 1.18);
+        const jag = pnoise(u * 34 + k * 3.1, v * 34, 32) * 0.30;
+        const leaf = smoothstep(rad, rad * 0.42, d + jag * rad * 0.8);
+        a = Math.max(a, leaf);
+        sh = Math.max(sh, leaf * (0.62 + pnoise(u * 16 + k, v * 16, 16) * 0.5));
       }
       const i = (y * S + x) * 4;
       data[i] = clamp01(0.13 + sh * 0.20) * 255;
