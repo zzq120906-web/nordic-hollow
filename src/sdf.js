@@ -475,11 +475,12 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
 
         // 水深不足就完全不出水面：低洼旱地不再被水面平面覆盖。
         // 淡入区间拉长，让水/岸的交界是一条湿痕而不是硬切的分界线
-        float alpha = smoothstep(0.10, 0.70, depN) * (0.92 + 0.08 * smoothstep(0.4, 1.6, depth));
-        // 水域遮罩：只有水塘/沼地范围出水
+        float alpha = smoothstep(0.10, 1.15, depN + 0.26 * (tn_fbm(vWPos.xz * 1.3) - 0.5)) * (0.92 + 0.08 * smoothstep(0.4, 1.6, depth));
+        // 水域遮罩：只有水塘/沼地范围出水；边缘用噪声扰动，避免出现几何感很强的圆弧/直切边
+        float jitter = 1.5 * (tn_fbm(vWPos.xz * 0.33) - 0.5);
         float mK = 0.0;
-        mK = max(mK, 1.0 - smoothstep(uMaskA.z * 0.80, uMaskA.z, length(vWPos.xz - uMaskA.xy)));
-        mK = max(mK, 1.0 - smoothstep(uMaskB.z * 0.80, uMaskB.z, length(vWPos.xz - uMaskB.xy)));
+        mK = max(mK, 1.0 - smoothstep(uMaskA.z * 0.62, uMaskA.z, length(vWPos.xz - uMaskA.xy) + jitter));
+        mK = max(mK, 1.0 - smoothstep(uMaskB.z * 0.62, uMaskB.z, length(vWPos.xz - uMaskB.xy) + jitter));
         if (mK <= 0.001) discard;
         alpha *= uOpacity * mK;
         gl_FragColor = vec4(col, alpha);
