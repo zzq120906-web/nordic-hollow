@@ -444,13 +444,13 @@ export function makeRockGeo(rng, detail = 3) {
   // 每块石头一个固定长宽比：有的像卧牛，有的像方块，不再全是"圆土豆"
   const eX = 0.78 + rng() * 0.62, eZ = 0.78 + rng() * 0.62;
   const planes = [];
-  const nPl = 1 + (rng() < 0.55 ? 1 : 0);
+  const nPl = 2 + (rng() < 0.6 ? 1 : 0) + (rng() < 0.3 ? 1 : 0);
   for (let i = 0; i < nPl; i++) {
     const a = rng() * Math.PI * 2;
     const e = (rng() - 0.35) * 0.9;
     planes.push({
       n: new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)).normalize(),
-      d: 0.58 + rng() * 0.16,
+      d: 0.54 + rng() * 0.22,
     });
   }
   let yMin = 1e9;
@@ -458,9 +458,9 @@ export function makeRockGeo(rng, detail = 3) {
     v.fromBufferAttribute(p, i);
     // 三档噪声幅度收小 → 轮廓是"被磨过的漂砾"，不再是乱七八糟的疙瘩
     let r = 1
-      + (vnoise3(v.x * 1.6 + sa, v.y * 1.6, v.z * 1.6) - 0.5) * 0.30
-      + (vnoise3(v.x * 3.6, v.y * 3.6 + sb, v.z * 3.6) - 0.5) * 0.12
-      + (vnoise3(v.x * 8.0, v.y * 8.0, v.z * 8.0 + sa) - 0.5) * 0.04;
+      + (vnoise3(v.x * 1.6 + sa, v.y * 1.6, v.z * 1.6) - 0.5) * 0.34
+      + (vnoise3(v.x * 3.6, v.y * 3.6 + sb, v.z * 3.6) - 0.5) * 0.17
+      + (vnoise3(v.x * 8.0, v.y * 8.0, v.z * 8.0 + sa) - 0.5) * 0.07;
     v.multiplyScalar(r);
     v.x *= eX; v.z *= eZ;
     // 解理面：切出一两个平断面（冰川漂砾的典型特征）

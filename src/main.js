@@ -5,6 +5,7 @@ import { SDFScene } from './sdf.js';
 import { World } from './world.js';
 import { Player, STANCE } from './player.js';
 import { PostFX } from './post.js';
+import { createPlanarReflection } from './reflection.js';
 import { Particles } from './utils.js';
 
 /* =====================================================================
@@ -69,7 +70,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 900);
 state.drawDistBase = 900;
 
-let sky, terrain, sdfScene, world, player, post, rain, dust, heightTex;
+let sky, terrain, sdfScene, world, player, post, rain, dust, heightTex, reflection;
+let _reflTick = 0;
 
 /* ---------------- 高度纹理（供水面求深度） ---------------- */
 function buildHeightTexture() {
@@ -205,6 +207,20 @@ async function init() {
   setProgress(0.78, '注入河湖水面…');
   await nextFrame();
   world.buildWater(sky, state.quality);
+  // 平面镜反射：真实再渲一遍水面以上的场景，水面按屏幕空间采样，才有清楚的山/树/屋倒影
+  try {
+    reflection = createPlanarReflection(renderer, scene, WATER_LEVEL, { scale: IS_MOBILE ? 0.30 : 0.38 });
+    if (world.waterMat) {
+      world.waterMat.uniforms.uReflTex.value = reflection.texture;
+      world.waterMat.uniforms.uReflOn.value = 1;
+      world.waterMat.uniforms.uScreenRes.value.set(state.renderW || 1280, state.renderH || 720);
+    }
+    reflection.setSize(state.renderW || 1280, state.renderH || 720);
+  } catch (e) { reflection = null; }
+  if (qp.get('refl') === '0' && reflection) {
+    if (world.waterMat) world.waterMat.uniforms.uReflOn.value = 0;
+    reflection = null;
+  }
   mark('water');
   sky.applyWeather('clear', true);
 
@@ -341,7 +357,7 @@ async function init() {
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   // 移动端封顶 1.0：以前 dpr=3 的手机会按 1.32 倍分辨率渲染，帧率直接砍半
-  const pr = Math.min(state.quality.pixelRatio * dpr, IS_MOBILE ? 1.0 : 2.0);
+  const pr = Math.min(state.quality.pixelRatio * dpr * (state.resScale || 1), IS_MOBILE ? 1.0 : 2.0);
   const w = Math.floor(window.innerWidth * pr);
   const h = Math.floor(window.innerHeight * pr);
   renderer.setPixelRatio(1);
@@ -352,6 +368,11 @@ function resize() {
   camera.updateProjectionMatrix();
   if (post) post.setSize(w, h);
   state.renderW = w; state.renderH = h;
+  if (reflection) reflection.setSize(w, h);
+  if (world && world.waterMat) {
+    const u = world.waterMat.uniforms;
+    if (u.uScreenRes) u.uScreenRes.value.set(w, h);
+  }
 }
 window.addEventListener('resize', () => { resize(); });
 
@@ -776,11 +797,53 @@ function renderFrame(dt) {
     world.waterMat.uniforms.uFogDensity.value = sky.fog.density;
     world.waterMat.uniforms.uSunIntensity.value = sky.state.sunIntensity;
   }
+  // 平面镜反射：只有站在水塘/沼地附近才需要（地图大部分地方看不到水面），
+  // 隔帧更新 + 隐藏草丛，把额外一遍渲染的开销压到可接受
+  if (reflection && world && world.water && state.started) {
+    _reflTick++;
+    const nearWater = Math.min(
+      Math.hypot(camera.position.x - 43, camera.position.z - 31) - 15.5,
+      Math.hypot(camera.position.x - 57, camera.position.z + 53) - 10.5
+    ) < 46;
+    const every = IS_MOBILE ? 6 : 4;
+    // 自适应：连续 2.5 秒帧时间都超过 30 ms（≈33 FPS）就关掉镜面反射，
+    // 回到体素 tracing 的轻量路径；只在水边才可能触发，别处不受影响
+    if (!state._reflOff && state.started) {
+      state._slowN = (state._slowN || 0) + (dt > 0.030 ? 1 : -2);
+      if (state._slowN < 0) state._slowN = 0;
+      if (state._slowN > 150) {
+        state._reflOff = true;
+        if (world.waterMat) world.waterMat.uniforms.uReflOn.value = 0;
+        reflection = null;
+        const note = $('perf-note');
+        if (note) { note.textContent = '帧率不足，已自动关闭水面镜面反射（可在设置里调整画质）'; note.classList.add('show'); }
+      }
+    }
+    if (reflection && nearWater && (_reflTick % every === 0 || !reflection.ready)) {
+      try {
+        const _rt0 = performance.now();
+        reflection.update(camera, world.water, [world.grass && world.grass.mesh, world.tallGrass && world.tallGrass.mesh]);
+        window.__reflMs = performance.now() - _rt0;
+      } catch (e) {}
+    }
+  }
   if (terrain && terrain.material.userData.uniforms) {
     terrain.material.userData.uniforms.uWetness.value = sky.wetness;
     terrain.material.userData.uniforms.uTime.value += dt;
   }
   if (rain) rain.update(dt, camera.position, sky.rainAmount * 0.9, sky.wind);
+
+  // 手机/平板：动态分辨率。真机上帧时间压不到 30 ms 就自动降渲染比例，
+  // 变快了再慢慢升回来；玩家手动选过档位后不再自动干预（选了什么就是什么）
+  if (IS_MOBILE && !state.manualTier) {
+    state._ft = state._ft ? state._ft * 0.88 + Math.min(dt, 0.2) * 0.12 : dt;
+    state._ftN = (state._ftN || 0) + 1;
+    if (state._ftN % 36 === 0) {
+      const rs = state.resScale || 1;
+      if (state._ft > 0.030 && rs > 0.56) { state.resScale = Math.max(0.56, rs - 0.08); resize(); }
+      else if (state._ft < 0.019 && rs < 1.0) { state.resScale = Math.min(1.0, rs + 0.05); resize(); }
+    }
+  }
 
   const sunVis = sunVisibility(sky.sunDirection);
   // 太阳在屏幕上的位置（光晕必须严格贴住天空里那颗太阳，否则会出现"双太阳"）

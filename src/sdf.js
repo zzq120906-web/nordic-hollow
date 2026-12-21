@@ -251,6 +251,10 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
     // 水域遮罩：只有设计好的水塘/沼地才出水，其余低洼地不会被水面平面糊成灰膜
     uMaskA: { value: new THREE.Vector4(43, 31, 17.5, 0) },
     uMaskB: { value: new THREE.Vector4(57, -53, 13.0, 0) },
+    // 平面镜反射（镜像相机渲到 RT，水面按屏幕空间采样）
+    uReflTex: { value: null },
+    uScreenRes: { value: new THREE.Vector2(1280, 720) },
+    uReflOn: { value: 0.0 },
     // 共享天空 uniform
     uSunDir: sky.uniforms.uSunDir,
     uSunColor: sky.uniforms.uSunColor,
@@ -282,6 +286,9 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
       uniform sampler2D uHeight;
       uniform vec3 uFogColor;
       uniform vec4 uMaskA, uMaskB;
+      uniform sampler2D uReflTex;
+      uniform vec2 uScreenRes;
+      uniform float uReflOn;
       varying vec3 vWPos;
 
       vec3 sdfUV(vec3 p){ return (p - uMin) / uSize; }
@@ -396,7 +403,10 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         vec3 refl = reflect(-V, N);
         if (refl.y < 0.02) refl.y = 0.02;
         vec3 hitP;
-        float th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 88.0, hitP);
+        float th = -1.0;
+        // 有平面镜反射时不再跑体素 sphere tracing：真反射更准，而且省掉整片水面的
+        // 32 步 × 3D 贴图采样（这是水塘附近掉帧的主因）
+        if (uReflOn < 0.5) th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 88.0, hitP);
         vec3 reflCol;
         vec3 skRaw = skySample(refl);
         float skLum = dot(skRaw, vec3(0.299, 0.587, 0.114));
@@ -435,6 +445,19 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
           reflCol = reflCol / (1.0 + max(reflCol - 0.44, 0.0) * 0.55);
         }
         reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.03);
+
+        // 平面镜反射：真实场景倒影（镜像相机另渲一遍，水面按屏幕空间采样）。
+        // 体素命中在掠射角切不出清楚的树线，这里用真反射补上；浅水仍以泥底为主。
+        if (uReflOn > 0.5) {
+          vec2 suv = gl_FragCoord.xy / max(uScreenRes, vec2(1.0));
+          vec2 wob = N.xz * (0.010 + 0.008 * uRipple) + vec2(tn_fbm(vWPos.xz * 1.7 + uTime * 0.06) - 0.5) * 0.004;
+          vec3 planar = texture2D(uReflTex, clamp(suv + wob, vec2(0.002), vec2(0.998))).rgb;
+          float pk = smoothstep(0.30, 1.25, depth);
+          // 掠射角真反射更强，正视水面向下时几乎看不到倒影
+          vec3 Vd = normalize(cameraPosition - vWPos);
+          float graze = smoothstep(0.04, 0.62, 1.0 - abs(Vd.y));
+          reflCol = mix(reflCol, planar, clamp(pk * (0.35 + 0.60 * graze), 0.0, 0.95));
+        }
 
         // 折射：按水深估算水底颜色（避免体素代理造成的色带）
         float dn = clamp(depth, 0.0, 6.0);
