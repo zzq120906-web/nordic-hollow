@@ -7,7 +7,7 @@
 <meta name="description" content="北欧乡村废墟 · 实时体素光线追踪反射 · 第一人称摸金地图" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230d1114'/%3E%3Ctext x='16' y='22' font-family='Helvetica,Arial' font-size='14' font-weight='bold' fill='%23cfe3f0' text-anchor='middle'%3ENR%3C/text%3E%3C/svg%3E" />
 <meta name="theme-color" content="#0b0d10" />
-<link rel="stylesheet" href="./styles.css" />
+<link rel="stylesheet" href="./styles.css?v=f2df2487" />
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -66,6 +66,12 @@
 
   <div class="hud-top-left">
     <div class="brand">NORDIC RUINS</div>
+    <div class="zone-line">
+      <span class="zone-dot"></span>
+      <span id="zone-name">村舍区</span>
+      <span class="zone-sep">·</span>
+      <span id="loot-count">搜刮 0 / 0</span>
+    </div>
     <div class="tags">
       <span id="weather-tag">阴天</span>
       <span id="quality-tag">中</span>
@@ -77,6 +83,12 @@
         <canvas id="mapcv" width="230" height="230"></canvas>
       </div>
       <div class="map-foot"><span>北欧废墟 · 区域图</span><span class="map-key">M 收起</span></div>
+      <div class="map-legend">
+        <span><i class="lg-bld"></i>建筑</span>
+        <span><i class="lg-water"></i>水域</span>
+        <span><i class="lg-loot"></i>已搜</span>
+        <span><i class="lg-me"></i>你</span>
+      </div>
     </div>
   </div>
 
@@ -107,6 +119,7 @@
         <div class="loot-title">
           <span id="loot-name">容器</span>
           <span id="loot-spec">容量 4 格</span>
+          <span id="loot-stage">等待操作</span>
         </div>
         <button id="loot-x" title="关闭 (X)">×</button>
       </div>
@@ -121,6 +134,7 @@
           <div class="loot-stats">
             <div><b id="loot-cap">4</b><span>容量</span></div>
             <div><b id="loot-found">0</b><span>已找到</span></div>
+            <div><b id="loot-time">—</b><span>耗时</span></div>
             <div><b id="loot-state">未搜索</b><span>状态</span></div>
           </div>
           <div class="loot-tip">按 <b>F</b> 再搜一次<br>按 <b>X</b> 关闭</div>
@@ -137,7 +151,7 @@
 <button id="btn-settings" title="设置 (Tab)">⚙</button>
 <div id="settings">
   <div class="s-head">
-    <span>画面设置</span>
+    <span>设置</span>
     <button id="btn-close-settings">×</button>
   </div>
   <div class="s-group">
@@ -148,12 +162,21 @@
   </div>
   <div class="s-group">
     <label>画质档位</label>
-    <div class="btns">
+    <div class="btns btns-3">
       <button data-tier="low">低</button>
       <button data-tier="medium">中</button>
       <button data-tier="high">高</button>
     </div>
     <p class="s-note">切换档位会重建植被与光追体素，页面将重新加载。</p>
+  </div>
+  <div class="s-group">
+    <label>声音</label>
+    <div class="s-range">
+      <input type="range" id="vol" min="0" max="100" step="1" value="75" />
+      <span id="vol-val">75%</span>
+    </div>
+    <label class="s-check"><input type="checkbox" id="chk-audio" checked /> 开启声音</label>
+    <p class="s-note">风声、雨声、脚步与容器开合全部由代码实时合成，不加载任何音频文件。</p>
   </div>
   <div class="s-group touch-only">
     <label>显示</label>
@@ -185,7 +208,7 @@
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
     var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=cf1fd40e';
+    var APP = './src/app.min.js?v=0d669c10';
     var TOTAL_FALLBACK = 655316;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
@@ -249,7 +272,7 @@
     }, 3000);
   })();
 </script>
-<script type="module" src="./src/app.min.js?v=cf1fd40e"
+<script type="module" src="./src/app.min.js?v=0d669c10"
         onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>

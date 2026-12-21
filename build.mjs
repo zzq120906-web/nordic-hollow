@@ -28,5 +28,12 @@ let html = await readFile(htmlPath, 'utf8');
 html = html
   .replace(/app\.min\.js\?v=__APPVER__/g, `app.min.js?v=${hash}`)
   .replace(/app\.min\.js\?v=[0-9a-f]{6,12}/g, `app.min.js?v=${hash}`);
+
+// styles.css 不走 bundler，但它同样会被 Pages 缓存 10 分钟。
+// 改样式却不改版本号，用户就会看到"我明明改了怎么没变" —— 所以按内容哈希一起刷新。
+const css = await readFile('styles.css');
+const cssHash = createHash('sha1').update(css).digest('hex').slice(0, 8);
+html = html.replace(/styles\.css(\?v=[0-9a-f]{6,12})?/g, `styles.css?v=${cssHash}`);
+
 await writeFile(htmlPath, html);
-console.log(`index.html → app.min.js?v=${hash}`);
+console.log(`index.html → app.min.js?v=${hash}  styles.css?v=${cssHash}`);

@@ -7,6 +7,7 @@ import { Player, STANCE } from './player.js';
 import { PostFX } from './post.js';
 import { createPlanarReflection } from './reflection.js';
 import { Particles } from './utils.js';
+import { AudioSystem } from './audio.js';
 
 /* =====================================================================
    启动、画质档位、输入、主循环
@@ -19,6 +20,10 @@ const TIERS = {
 };
 
 const $ = (id) => document.getElementById(id);
+
+/* 程序化音频：全部音效由 WebAudio 实时合成，不加载任何音频文件。
+   浏览器要求必须在用户手势里创建，所以真正的 init 放在「点击进入」里。 */
+const audio = new AudioSystem();
 
 /* 存储兜底：无痕模式 / 禁用 Cookie 时不至于整个游戏起不来 */
 const store = {
@@ -118,6 +123,8 @@ function setPaused(p) {
   if (!state.started) return;
   state.paused = p;
   if (p) { keys.clear(); input.jump = false; input.runTouch = false; }
+  audio.setPaused(p);
+  if (p && _searchingId) { _searchingId = ''; audio.searchStop(); }
   const el = $('start');
   if (!el) return;
   el.classList.toggle('show', p && !state.settingsOpen);
@@ -247,8 +254,15 @@ async function init() {
   setProgress(0.94, '装配摄影机与人物…');
   await nextFrame();
   player = new Player(camera, world, {
-    onFootstep: (stance, running) => {},
+    onFootstep: (stance, running) => {
+      audio.footstep(footSurface(), {
+        run: !!running,
+        prone: stance === STANCE.PRONE,
+        wade: player ? player.wade : 0,
+      });
+    },
   });
+  buildZoneInfo();
   // 切画质会重建管线并刷新页面：把玩家位置/视角接回来，不至于"一点画质就被传回出生点"
   try {
     const rs = JSON.parse(sessionStorage.getItem('nh_resume') || 'null');
@@ -287,7 +301,7 @@ async function init() {
 
   // 调试 / 自动化测试入口（不影响正常游玩）
   window.__game = {
-    player, sky, world, scene, camera, renderer, state,
+    player, sky, world, scene, camera, renderer, state, audio,
     setView(x, z, yaw, pitch, y) {
       player.pos.set(x, y ?? terrainHeight(x, z) + 0.25, z);
       player.vel.set(0, 0, 0); player.vy = 0;
@@ -734,6 +748,75 @@ function updateHudVisibility() {
   $('stats').style.display = state.stats ? 'block' : 'none';
 }
 
+/* ---------------- 地表材质 / 区域判定 ---------------- */
+/** 脚下是什么：决定脚步音色（草 / 泥 / 石 / 雪 / 木 / 混凝土 / 水） */
+function footSurface() {
+  if (!player) return 'grass';
+  if (player.inWater) return 'water';
+  const x = player.pos.x, z = player.pos.z;
+  if (world.roomAt(x, z, player.pos.y)) return 'concrete';            // 地堡
+  // 站在建筑里的木楼板 / 楼梯上：地面之上、又在建筑脚印里
+  if (player.pos.y > terrainHeight(x, z) + 0.12 && world.insideAnyFootprint(x, z, 0)) return 'wood';
+  const w = surfaceWeights(x, z);
+  if (w.snow > 0.42) return 'snow';
+  if (w.rock > 0.52) return 'rock';
+  if (w.mud > 0.42 || w.road > 0.45) return 'mud';
+  return 'grass';
+}
+
+/* 区域名：把容器按 zone 聚类出各区中心，离谁近就是哪个区 */
+const ZONE_LABEL = {
+  core: '村舍区',
+  'A-village': '南坡农庄',
+  'B-camp': '森林营地',
+  'C-industry': '工业废弃区',
+  'D-bunker': '地下设备间',
+};
+let zoneClusters = [];
+function buildZoneInfo() {
+  zoneClusters = [];
+  const C = world && world.containers;
+  if (!C) return;
+  const map = new Map();
+  for (const c of C.list) {
+    if (!c.zone) continue;
+    const e = map.get(c.zone) || { x: 0, z: 0, n: 0, pts: [] };
+    e.x += c.x; e.z += c.z; e.n++;
+    e.pts.push([c.x, c.z]);
+    map.set(c.zone, e);
+  }
+  for (const [k, e] of map) {
+    const cx = e.x / e.n, cz = e.z / e.n;
+    // 区域半径 = 该区容器离中心的最远距离 + 一点余量（村舍区铺得很大，不能用固定半径）
+    let rad = 12;
+    for (const [px, pz] of e.pts) rad = Math.max(rad, Math.hypot(px - cx, pz - cz));
+    zoneClusters.push({ k, x: cx, z: cz, n: e.n, rad: rad + 12 });
+  }
+}
+
+function currentZone() {
+  if (!player) return '林地';
+  if (world.roomAt(player.pos.x, player.pos.z, player.pos.y)) return ZONE_LABEL['D-bunker'];
+  let best = null, bestScore = 1e9;
+  for (const zc of zoneClusters) {
+    const d = Math.hypot(player.pos.x - zc.x, player.pos.z - zc.z);
+    const score = d - zc.rad;                 // 进圈为负
+    if (score < bestScore) { bestScore = score; best = zc; }
+  }
+  if (best && bestScore < 8) return ZONE_LABEL[best.k] || '林地';
+  if (Math.hypot(player.pos.x - POND.x, player.pos.z - POND.z) < POND.r + 9) return '水塘';
+  return '林地';
+}
+
+/** 已搜容器进度（只数已搜完的） */
+function lootProgress() {
+  const C = world && world.containers;
+  if (!C) return { done: 0, total: 0 };
+  let done = 0;
+  for (const c of C.list) if (c.search === 'SEARCHED') done++;
+  return { done, total: C.list.length };
+}
+
 /* ---------------- HUD ---------------- */
 let fpsAccum = 0, fpsFrames = 0;
 function updateHud() {
@@ -755,6 +838,22 @@ function updateHud() {
   $('weather-tag').textContent = sky.weatherLabel;
   $('speed').textContent = (Math.hypot(player.vel.x, player.vel.z) * 3.6).toFixed(0);
   $('pos').textContent = `${player.pos.x.toFixed(0)}, ${player.pos.z.toFixed(0)}`;
+  // 区域名
+  const zn = $('zone-name');
+  if (zn) {
+    const z = currentZone();
+    if (zn.textContent !== z) zn.textContent = z;
+  }
+  // 已搜容器进度（只在数值变化时改 DOM）
+  const lc = $('loot-count');
+  if (lc) {
+    const p = lootProgress();
+    const key = p.done + '/' + p.total;
+    if (lc.dataset.k !== key) {
+      lc.dataset.k = key;
+      lc.innerHTML = '搜刮 <b>' + p.done + '</b> / ' + p.total;
+    }
+  }
 }
 
 /* ---------------- TAA 抖动 ---------------- */
@@ -931,8 +1030,10 @@ function renderFrame(dt) {
 let _iKey = '';
 let lootOpen = false;
 let lootId = '';
+let _searchingId = '';
 const ZONE_NAME = {
   core: '村舍区',
+  'A-village': '南坡农庄',
   'B-camp': '森林营地',
   'C-industry': '工业废弃区',
   'D-bunker': '地下设备间',
@@ -942,14 +1043,21 @@ function lootEl() { return document.getElementById('loot'); }
 
 function closeLoot() {
   const el = lootEl();
+  const openedId = lootId;
   lootOpen = false; lootId = '';
   if (el) { el.hidden = true; el.classList.remove('searching'); }
   document.body.classList.remove('looting');
   _iKey = '';
+  if (_searchingId) { _searchingId = ''; audio.searchStop(); }
+  // 关页也有声音：木箱闷响 / 金属柜清脆
+  const c = openedId && world.containers ? world.containers.byId.get(openedId) : null;
+  if (c) audio.containerClose(c.spec.kind, METAL_TYPES.has(c.type));
   if (!input.usingTouch && state.started && !state.paused) {
     try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
   }
 }
+
+const METAL_TYPES = new Set(['toolbox', 'filecab', 'locker']);
 
 function openLoot(c) {
   lootOpen = true; lootId = c.id;
@@ -967,6 +1075,8 @@ function interactNow() {
   if (lootOpen && lootId === c.id) { closeLoot(); return; }
   if (c.search === 'UNSEARCHED') world.containers.interactTarget();   // 进页面同时开搜
   else if (c.open === 'CLOSED' || c.open === 'CLOSING') world.containers.interactTarget(); // 已搜过：拉开一次
+  // 开箱声：木盖/抽屉/合页/拉链，金属柜另有一套
+  audio.containerOpen(c.spec.kind, METAL_TYPES.has(c.type));
   // 立刻落盘：避免"每次回来容器都像没搜过"
   try { world.containers.save(true); } catch (e) {}
   openLoot(c);
@@ -983,6 +1093,7 @@ function updateInteractUI(force = false) {
     if (!el.hidden) el.hidden = true;
     if (bar && !bar.hidden) bar.hidden = true;
     if (loot && !loot.hidden) { loot.hidden = true; loot.classList.remove('searching'); lootOpen = false; lootId = ''; }
+    if (_searchingId) { _searchingId = ''; audio.searchStop(); }
     _iKey = '';
     return;
   }
@@ -1050,12 +1161,36 @@ function updateInteractUI(force = false) {
     }
   }
   if (rs) {
-    if (c.search === 'SEARCHED') { rs.textContent = '搜索完毕 · 内部空置'; rs.classList.add('show'); }
+    if (c.search === 'SEARCHED') { rs.textContent = '翻遍了 · 内部空置'; rs.classList.add('show'); }
     else { rs.textContent = ''; rs.classList.remove('show'); }
   }
   if (nt) {
-    nt.textContent = searching ? '搜索中… 放大镜正在翻找'
-      : (c.search === 'SEARCHED' ? '这一格已经翻空了 · X 关闭' : 'X 关闭');
+    nt.textContent = searching ? '放大镜正在翻找 · 走开就会中断'
+      : (c.search === 'SEARCHED' ? '这一格已经翻空 · X 关闭' : 'X 关闭');
+  }
+  // 阶段文案 + 耗时：让玩家知道"翻到哪一层了"，而不是干等一条进度条
+  const stage = document.getElementById('loot-stage');
+  const tEl = document.getElementById('loot-time');
+  if (searching) {
+    const p = Math.max(0, Math.min(1, 1 - c.timer / 1.25));
+    const s = p < 0.36 ? '翻找上层' : (p < 0.74 ? '掏进底层' : '扫尾');
+    if (stage) stage.textContent = s + ' ' + Math.round(p * 100) + '%';
+    if (tEl) tEl.textContent = (1.25 - c.timer).toFixed(1) + 's';
+  } else if (c.search === 'SEARCHED') {
+    if (stage) stage.textContent = '已翻空';
+    if (tEl) tEl.textContent = '1.3s';
+  } else {
+    if (stage) stage.textContent = '等待操作';
+    if (tEl) tEl.textContent = '—';
+  }
+  // 搜索音效状态机：进页面开始摩擦声 → 搜完/中断收声
+  if (searching) {
+    if (_searchingId !== c.id) { _searchingId = c.id; audio.searchStart(); }
+  } else if (_searchingId) {
+    const wasHere = _searchingId === c.id;
+    _searchingId = '';
+    audio.searchStop();
+    if (wasHere && c.search === 'SEARCHED') audio.searchDone();
   }
   if (searching) {
     const p = Math.max(0, Math.min(1, 1 - c.timer / 1.25));
@@ -1201,11 +1336,39 @@ function drawMap() {
   const g = mapCtx;
   g.clearRect(0, 0, MAP_PX, MAP_PX);
   g.drawImage(mapStatic, 0, 0);
-  // 玩家箭头
+  // 已搜容器：红圈加斜杠。没搜过的坚决不画 —— 地图不能替玩家剧透
+  const C = world.containers;
+  if (C) {
+    for (const c of C.list) {
+      if (c.search !== 'SEARCHED') continue;
+      const mx = wx2m(c.x), my = wx2m(c.z);
+      // 先描一圈浅色底，羊皮纸背景上也看得清
+      g.beginPath();
+      g.arc(mx, my, 3.6, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(252,246,232,.85)';
+      g.fill();
+      g.beginPath();
+      g.arc(mx, my, 2.9, 0, Math.PI * 2);
+      g.strokeStyle = 'rgba(150,52,40,.9)';
+      g.lineWidth = 1.1;
+      g.stroke();
+      g.beginPath();
+      g.moveTo(mx - 2, my - 2); g.lineTo(mx + 2, my + 2);
+      g.lineWidth = 1;
+      g.stroke();
+    }
+  }
+  // 玩家箭头 + 视野扇
   const px = wx2m(player.pos.x), py = wx2m(player.pos.z);
   g.save();
   g.translate(px, py);
   g.rotate(-player.yaw);
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.arc(0, 0, 21, -Math.PI / 2 - 0.40, -Math.PI / 2 + 0.40);
+  g.closePath();
+  g.fillStyle = 'rgba(168,54,40,.13)';
+  g.fill();
   g.beginPath();
   g.moveTo(0, -6); g.lineTo(4.2, 5); g.lineTo(0, 2.4); g.lineTo(-4.2, 5); g.closePath();
   g.fillStyle = 'rgba(168,54,40,.95)';
@@ -1255,6 +1418,15 @@ function loop(now) {
     world.grass.update(dt, gc, sky.wind, 12);
     world.tallGrass.update(dt, gc, sky.wind, 12);
   }
+  // 声音：环境层跟着天气与所在空间走（风 / 雨 / 进屋闷音 / 地堡底噪）
+  if (sky && player) {
+    const inRoom = !!world.roomAt(player.pos.x, player.pos.z, player.pos.y);
+    const indoor = (inRoom || world.insideAnyFootprint(player.pos.x, player.pos.z, -1.0)) ? 1 : 0;
+    state._indoorA = (state._indoorA || 0) + (indoor - (state._indoorA || 0)) * Math.min(1, dt * 3);
+    state._underA = (state._underA || 0) + ((inRoom ? 1 : 0) - (state._underA || 0)) * Math.min(1, dt * 2);
+    audio.setEnv({ wind: sky.wind, rain: sky.rainAmount, indoor: state._indoorA, under: state._underA });
+  }
+  audio.update(dt);
   // 容器：距离剔除 + 开关动画 + 搜索进度 + 交互目标
   if (world.containers) {
     world.containers.update(dt, player, camera);
@@ -1335,6 +1507,9 @@ function bindUI() {
   const enterGame = (ev) => {
     if (ev && ev.cancelable) ev.preventDefault();
     if (state.ctxLost) { location.reload(); return; }
+    // 音频必须在用户手势里创建/恢复（浏览器自动播放策略）
+    audio.init();
+    audio.resume();
     $('start').classList.remove('show');
     state.started = true;
     document.body.classList.add('playing');
@@ -1364,6 +1539,46 @@ function bindUI() {
     });
   }
   applyDrawDistance(100);
+  /* ---------------- 声音设置 ---------------- */
+  {
+    const vol = $('vol');
+    const volVal = $('vol-val');
+    const savedVol = store.get('nr.vol');
+    const v0 = savedVol !== null && savedVol !== '' ? Number(savedVol) : 75;
+    if (vol) {
+      vol.value = String(Number.isFinite(v0) ? Math.max(0, Math.min(100, v0)) : 75);
+      if (volVal) volVal.textContent = vol.value + '%';
+      audio.setMaster(Number(vol.value) / 100);
+      const applyVol = () => {
+        if (volVal) volVal.textContent = vol.value + '%';
+        audio.setMaster(Number(vol.value) / 100);
+        store.set('nr.vol', vol.value);
+      };
+      vol.addEventListener('input', applyVol);
+      vol.addEventListener('change', () => { audio.uiClick(); applyVol(); });
+    }
+    const chkA = $('chk-audio');
+    if (chkA) {
+      const on = store.get('nr.audio') !== '0';
+      chkA.checked = on;
+      audio.enabled = on;
+      chkA.addEventListener('change', () => {
+        audio.setEnabled(chkA.checked);
+        store.set('nr.audio', chkA.checked ? '1' : '0');
+        if (!chkA.checked) return;
+        audio.uiConfirm();
+      });
+    }
+    // 界面点击音（开关面板 / 换画质）
+    ['btn-settings', 'btn-close-settings'].forEach((id) => {
+      const b = $(id);
+      if (b) b.addEventListener('click', () => audio.uiClick());
+    });
+    document.querySelectorAll('[data-tier]').forEach((b) => b.addEventListener('click', () => audio.uiClick()));
+  }
+  // 浏览器会在切后台/系统省电时挂起 AudioContext，回来时补一次 resume
+  document.addEventListener('pointerdown', () => audio.resume(), { passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) audio.resume(); });
   // 天气：设置面板里不再有任何天气项，永远是「随机自动变化」，间隔 90–420 秒
   state.autoWeather = true;
   state.weatherMax = 420;

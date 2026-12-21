@@ -71,9 +71,12 @@ body.ready #hud{opacity:1}
     linear-gradient(0deg,transparent 49.2%,rgba(96,74,46,.14) 50%,transparent 50.8%),
     radial-gradient(70% 60% at 80% 88%,rgba(96,66,32,.18),transparent 60%);}
 #mapcv{position:absolute;inset:0;width:156px;height:156px;display:block}
-.map-foot{display:flex;justify-content:space-between;align-items:center;margin-top:4px;
-  font-size:9px;letter-spacing:.14em;color:#c8b391;text-shadow:0 1px 6px rgba(0,0,0,.8)}
-.map-foot .map-key{color:#8f7c60}
+.map-foot{display:flex;justify-content:space-between;align-items:center;margin-top:5px;
+  gap:8px;padding:2px 5px;border-radius:3px;background:rgba(8,12,17,.46);
+  font-size:9px;letter-spacing:.14em;color:#d5c2a0;text-shadow:0 1px 6px rgba(0,0,0,.9)}
+.map-foot .map-key{color:#a6926f}
+body.touch .map-foot{font-size:8px;letter-spacing:.1em}
+body.touch .map-legend{font-size:7.5px;gap:4px 6px;flex-wrap:nowrap}
 body.touch #mapbox{width:132px;margin-bottom:8px}
 body.touch .map-paper{width:132px;height:132px}
 body.touch #mapcv{width:132px;height:132px}
@@ -82,6 +85,31 @@ body.touch #mapcv{width:132px;height:132px}
 .tags span{font-size:9.5px;letter-spacing:.14em;padding:3px 8px;border:1px solid rgba(190,212,228,.22);
   color:#b7cad9;background:rgba(10,14,18,.42);border-radius:1px}
 .tags .dim{color:#7d90a1}
+
+/* 区域 / 搜刮进度：一行简短状态，不与 tags 抢视觉 */
+.zone-line{margin-top:9px;display:flex;align-items:center;gap:7px;
+  font-size:10.5px;letter-spacing:.16em;color:#d3e2ee;
+  width:max-content;max-width:100%;padding:4px 8px 4px 7px;border-radius:3px;
+  background:rgba(8,12,17,.46);
+  text-shadow:0 1px 10px rgba(0,0,0,.95)}
+.zone-line .zone-dot{width:5px;height:5px;border-radius:50%;background:#9cc6e4;
+  box-shadow:0 0 8px rgba(160,210,245,.85);flex:0 0 auto}
+.zone-line .zone-sep{color:#66798a}
+#loot-count{color:#a4b8c8;font-variant-numeric:tabular-nums}
+#loot-count b{color:#dfeaf3;font-weight:400}
+
+/* 地图图例 */
+/* 图例：压在亮天空上也要读得清，给一条薄暗底 */
+.map-legend{display:flex;flex-wrap:wrap;gap:9px;margin-top:5px;font-size:9px;
+  letter-spacing:.1em;color:#d5c2a0;width:max-content;max-width:100%;
+  padding:3px 6px;border-radius:3px;background:rgba(8,12,17,.46);
+  text-shadow:0 1px 6px rgba(0,0,0,.95)}
+.map-legend span{display:inline-flex;align-items:center;gap:3px}
+.map-legend i{display:inline-block;width:8px;height:8px;flex:0 0 auto;border-radius:1px}
+.map-legend .lg-bld{background:rgba(120,92,58,.55);border:1px solid rgba(74,52,30,.85)}
+.map-legend .lg-water{background:rgba(110,146,158,.6);border:1px solid rgba(60,92,104,.8);border-radius:50%}
+.map-legend .lg-loot{border:1px solid rgba(168,54,40,.9);border-radius:50%}
+.map-legend .lg-me{background:rgba(168,54,40,.95);clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%)}
 
 #stats{position:absolute;top:22px;right:24px;text-align:right;font-variant-numeric:tabular-nums}
 #stats .row{display:flex;align-items:baseline;justify-content:flex-end;gap:6px;
@@ -118,6 +146,7 @@ body.touch #settings{width:min(86vw,300px);top:56px;right:14px;max-height:calc(1
 .s-group{margin-top:16px}
 .s-group label{display:block;font-size:9.5px;letter-spacing:.2em;color:#7f94a6;margin-bottom:8px}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.btns.btns-3{grid-template-columns:repeat(3,1fr)}
 .btns button{padding:7px 4px;font-size:10.5px;letter-spacing:.1em;color:#b9cbda;cursor:pointer;
   background:rgba(255,255,255,.03);border:1px solid rgba(160,190,215,.16);border-radius:1px;transition:.18s}
 .btns button:hover{background:rgba(120,160,200,.14);color:#eaf4fb}
@@ -126,7 +155,9 @@ body.touch #settings{width:min(86vw,300px);top:56px;right:14px;max-height:calc(1
 .s-group label.s-check{display:flex;align-items:center;gap:7px;margin:10px 0 0;font-size:10px;letter-spacing:.06em;
   color:#9fb4c6;text-transform:none;cursor:pointer}
 .s-group label.s-check input{accent-color:#8fb6d6;width:12px;height:12px;cursor:pointer}
-.s-range{margin-top:2px}
+.s-range{margin-top:2px;display:flex;align-items:center;gap:9px}
+#vol-val{font-size:9.5px;letter-spacing:.06em;color:#cfe4f3;min-width:32px;text-align:right;
+  font-variant-numeric:tabular-nums}
 .s-range input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:2px;border-radius:2px;
   background:rgba(170,200,225,.28);outline:none;cursor:pointer}
 .s-range input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;
@@ -208,6 +239,8 @@ body.touch #interact .ik{display:none}
 .loot-head .loot-title{display:flex;flex-direction:column;gap:3px}
 #loot-name{font-size:15px;letter-spacing:.16em;color:#f2e7d2;font-weight:600}
 #loot-spec{font-size:10.5px;letter-spacing:.14em;color:#8d9aa6}
+#loot-stage{font-size:9.5px;letter-spacing:.16em;color:#7c8894;transition:color .2s}
+#loot.searching #loot-stage{color:#e0bd7c}
 #loot-x{width:26px;height:26px;line-height:22px;text-align:center;flex:0 0 auto;
   font:inherit;font-size:16px;color:#b9c4cd;background:rgba(60,64,70,.55);
   border:1px solid rgba(196,166,110,.30);border-radius:3px;cursor:pointer;pointer-events:auto}
@@ -293,6 +326,23 @@ body.touch #interact-bar{bottom:196px;width:150px}
   .brand{font-size:10px}
   .load-inner h1{font-size:20px}
   #stats b{font-size:18px}
+}
+
+/* 手机端搜刮面板：左右改上下 —— 格子在上、信息条在下，竖屏也能一眼看全 */
+@media (max-width:640px),(max-height:520px){
+  #loot .loot-panel{width:94vw;height:min(88vh,620px)}
+  .loot-body{flex-direction:column}
+  .loot-side{flex:0 0 auto;flex-direction:row;align-items:center;gap:12px;
+    padding:9px 12px;border-left:0;border-top:1px solid rgba(196,166,110,.18);
+    overflow-x:auto;overscroll-behavior:contain}
+  .loot-zone{display:none}
+  .loot-stats{flex-direction:row;gap:16px;flex:0 0 auto}
+  .loot-stats>div{flex-direction:column;align-items:flex-start;gap:2px;
+    padding-bottom:0;border-bottom:0}
+  .loot-stats b{font-size:13px}
+  .loot-stats span{display:block;font-size:8.5px;letter-spacing:.1em}
+  .loot-tip{display:none}
+  #loot-stage{font-size:9px}
 }
 
 
