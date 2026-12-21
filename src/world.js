@@ -55,7 +55,7 @@ export class World {
     M.red = triMaterial('woodRed', 0.52, { roughness: 1.0, normalStrength: 1.0 });
     M.grey = triMaterial('woodGrey', 0.6, { roughness: 1.0 });
     M.greyDark = triMaterial('woodGrey', 0.5, { color: 0x9d968c, roughness: 1.0 });
-    M.floor = new THREE.MeshStandardMaterial({ color: 0x4b3f32, roughness: 0.95, metalness: 0.0 });
+    M.floor = new THREE.MeshStandardMaterial({ color: 0x4b3f32, roughness: 0.95, metalness: 0.0, emissive: new THREE.Color(0x15100c), emissiveIntensity: 1.0 });
     M.stone = triMaterial('stone', 0.30, { roughness: 1.0, color: 0xa39d92 });
     M.plinth = triMaterial('stone', 0.42, { roughness: 1.0, color: 0x6f6a61 });
     M.stoneBig = triMaterial('stone', 0.16, { roughness: 1.0 });
@@ -63,7 +63,7 @@ export class World {
     // 檐底望板：带一点自发光，仰视时不至于纯黑
     M.soffit = new THREE.MeshStandardMaterial({
       color: 0x6b5a46, roughness: 0.96, metalness: 0.0,
-      emissive: new THREE.Color(0x241c14), emissiveIntensity: 1.0,
+      emissive: new THREE.Color(0x3a2e22), emissiveIntensity: 1.25,
     });
     M.roofRust = triMaterial('roof', 0.42, { roughness: 0.85, metalness: 0.25 });
     M.roofTile = triMaterial('roof', 0.70, { roughness: 0.9, metalness: 0.15, color: 0x6d7076 });
@@ -487,6 +487,8 @@ export class World {
     this.box(f, M.greyDark, -1.2 - 0.66, 0.30 + 1.18, D / 2, 0.10, 2.35, 0.34, { collide: false, sdf: false });
     this.box(f, M.greyDark, -1.2 + 0.66, 0.30 + 1.18, D / 2, 0.10, 2.35, 0.34, { collide: false, sdf: false });
     this.box(f, M.grey, -1.2, 0.30 + 1.2, D / 2 + 0.45, 1.12, 2.3, 0.05, { ry: 0.9, rx: 0.06, collide: false, sdf: false });
+    // 上面那扇歪着的假门板已删除：外侧看起来像门却没有任何碰撞，
+    // 进门还要穿过一块悬空木板，摸金时纯属误导。门洞保持敞开。
 
     // 山墙（三角形，底部与墙顶对齐）
     const fgBase = 0.30 + wallH;
@@ -548,9 +550,74 @@ export class World {
     }
     this.box(f, M.grey, 2.6, 0.30 + 0.42, 0.9, 1.6, 0.08, 0.35, { collide: false, sdf: false });
     // 室内地面阴影用暗色地板已足够；加一盏油灯
-    const lamp = new THREE.PointLight(0xffb066, 0.55, 9, 2.0);
+    const lamp = new THREE.PointLight(0xffb066, 9.0, 15, 1.5);
     lamp.position.set(f.wx(1.4, 1.2), f.wy(2.4), f.wz(1.4, 1.2));
     this.root.add(lamp);
+
+    /* ---- 室内二层（外面看着是两层，里面也必须真有二层）----
+       楼板铺满，靠门一侧留一个楼梯洞（x 2.2..3.4, z -3.0..-0.6），
+       木楼梯从一层搭到楼板，栏杆沿洞口一圈。 */
+    const loftY = 0.30 + 3.10;
+    const hole = { x0: 2.15, x1: 3.55, z0: -3.05, z1: -0.55 };
+    // 楼板：按洞口切成四块
+    const slabT = 0.16;
+    const putSlab = (cx, cz, sx, sz) => {
+      if (sx < 0.05 || sz < 0.05) return;
+      this.box(f, M.floor, cx, loftY, cz, sx, slabT, sz, { color: 0x5d4b39 });
+    };
+    putSlab((-W / 2 + hole.x0) / 2, 0, hole.x0 - (-W / 2), D - 0.3);            // 左块
+    putSlab((hole.x1 + W / 2) / 2, 0, W / 2 - hole.x1, D - 0.3);                // 右块
+    putSlab((hole.x0 + hole.x1) / 2, (-D / 2 + hole.z0) / 2, hole.x1 - hole.x0, hole.z0 - (-D / 2)); // 洞前
+    putSlab((hole.x0 + hole.x1) / 2, (hole.z1 + D / 2) / 2, hole.x1 - hole.x0, D / 2 - hole.z1);     // 洞后
+    // 楼板梁（仰视有结构，不是一张薄纸）
+    for (let i = 0; i < 7; i++) {
+      const bx = -W / 2 + 0.8 + i * ((W - 1.6) / 6);
+      this.box(f, M.greyDark, bx, loftY - slabT / 2 - 0.09, 0, 0.14, 0.18, D - 0.4, { collide: false, sdf: false, color: 0x6f5c47 });
+    }
+    // 楼梯：13 级，从 (2.85,-0.2) 往 -z 方向爬升到洞口
+    {
+      const n = 13, rise = (loftY - 0.30) / n, run = (hole.z1 - hole.z0 + 0.5) / n;
+      for (let i = 0; i < n; i++) {
+        const y = 0.30 + rise * (i + 1);
+        const z = hole.z1 - run * (i + 0.5);
+        this.box(f, M.greyDark, (hole.x0 + hole.x1) / 2, y - 0.05, z, (hole.x1 - hole.x0) - 0.12, 0.09, run * 1.05,
+          { color: 0x7a6549 });
+      }
+      // 楼梯侧梁
+      for (const sx of [hole.x0 + 0.05, hole.x1 - 0.05]) {
+        this.box(f, M.greyDark, sx, 0.30 + 1.55, (hole.z0 + hole.z1) / 2, 0.08, 0.16, (hole.z1 - hole.z0) + 0.5,
+          { collide: false, sdf: false, color: 0x6b5740 });
+      }
+    }
+    // 洞口栏杆（三层木条 + 立柱），防止"从二楼洞直接掉下去还看不到边"
+    {
+      const rail = [
+        ['x', hole.x0, hole.z0, hole.z1],
+        ['x', hole.x1, hole.z0, hole.z1],
+        ['z', hole.z1, hole.x0, hole.x1],
+      ];
+      for (const [ax, ln, a, b] of rail) {
+        const mid = (a + b) / 2, len = Math.abs(b - a);
+        for (const yy of [0.34, 0.72, 1.06]) {
+          if (ax === 'x') this.box(f, M.greyDark, ln, loftY + yy, mid, 0.07, 0.075, len, { collide: false, sdf: false, color: 0x7d6a51 });
+          else this.box(f, M.greyDark, mid, loftY + yy, ln, len, 0.075, 0.07, { collide: false, sdf: false, color: 0x7d6a51 });
+        }
+        const cnt = Math.max(2, Math.round(len / 0.85));
+        for (let i = 0; i <= cnt; i++) {
+          const t = a + (len ? (b - a) * (i / cnt) : 0);
+          if (ax === 'x') this.box(f, M.greyDark, ln, loftY + 0.56, t, 0.075, 1.12, 0.075, { collide: false, sdf: false, color: 0x6f5c47 });
+          else this.box(f, M.greyDark, t, loftY + 0.56, ln, 0.075, 1.12, 0.075, { collide: false, sdf: false, color: 0x6f5c47 });
+        }
+      }
+    }
+    // 二层天花：屋顶内衬，抬头不再直接看到单面的屋面片（半边透空就是这么来的）
+    this.vis(f, M.soffit, 0, 0.30 + wallH - 0.06, 0, W - 0.3, 0.06, D - 0.3, { color: 0x6a5741 });
+    // 二层阁楼一点杂物
+    this.box(f, M.greyDark, -3.4, loftY + 0.55, -2.2, 1.1, 0.9, 0.8, { color: 0x6d5a44 });
+    this.box(f, M.greyDark, 3.2, loftY + 0.35, 2.4, 0.7, 0.5, 0.9, { color: 0x77634c });
+    const lamp2 = new THREE.PointLight(0xffd3a0, 6.0, 13, 1.5);
+    lamp2.position.set(f.wx(-1.2, -1.0), f.wy(loftY + 1.5), f.wz(-1.2, -1.0));
+    this.root.add(lamp2);
 
     return f;
   }
@@ -1115,6 +1182,50 @@ export class World {
       this.box(f, M.hay, 2.85, 0.16, 13.1 + i * 0.03, 0.62, 0.3, 0.42, { ry: 0.12 * i, collide: false, sdf: false, color: 0xb9a878 });
     }
     this.barrel(f.wx(2.75, 8.4), f.wz(2.75, 8.4));
+    // 基坑里再堆点工事杂物：沙袋、木箱、卷起的油布、废油桶
+    for (let i = 0; i < 5; i++) {
+      this.box(f, M.hay, -2.9, 0.18 + i * 0.22, 10.4 + i * 0.55, 0.95, 0.22, 0.42,
+        { ry: 0.06 * i, collide: false, sdf: false, color: 0xb3a276 });
+    }
+    this.crate(f, -2.6, 0.02, 13.6, 0.85, 0.35);
+    this.barrel(f.wx(-2.4, 8.0), f.wz(-2.4, 8.0));
+    this.box(f, M.rust, 1.9, 0.55, 12.2, 0.9, 1.1, 0.09, { ry: 0.5, collide: false, sdf: false });
+
+    // ---------- 主室再加陈设（原先只有几个箱子，太空）----------
+    // 靠后墙的工具台 + 台钳 + 挂板
+    {
+      const bx = (R.x0 + R.x1) / 2, bz = R.z0 + 0.75;
+      this.box(f, M.greyDark, bx, 0.44, bz, 2.4, 0.09, 0.72, { color: 0x6b5844 });
+      for (const dx of [-1.05, 1.05]) for (const dz of [-0.28, 0.28]) {
+        this.box(f, M.greyDark, bx + dx, 0.22, bz + dz, 0.09, 0.44, 0.09, { collide: false, sdf: false, color: 0x5d4c3a });
+      }
+      this.box(f, M.rust, bx - 0.55, 0.58, bz, 0.34, 0.2, 0.26, { collide: false, sdf: false });
+      this.box(f, M.rust, bx + 0.62, 0.60, bz + 0.02, 0.5, 0.16, 0.2, { collide: false, sdf: false });
+      // 挂板 + 工具
+      this.box(f, M.greyDark, bx, 1.55, R.z0 + 0.42, 2.2, 0.9, 0.06, { collide: false, sdf: false, color: 0x7a6650 });
+      for (let i = 0; i < 6; i++) {
+        this.box(f, M.rust, bx - 0.85 + i * 0.34, 1.55, R.z0 + 0.47, 0.05, 0.55 + (i % 2) * 0.2, 0.04, { collide: false, sdf: false });
+      }
+    }
+    // 折叠椅 + 行军床
+    {
+      const cx = R.x1 - 1.0, cz = R.z0 + 3.1;
+      this.box(f, M.greyDark, cx, 0.42, cz, 0.62, 0.07, 0.52, { color: 0x6a5744 });
+      this.box(f, M.greyDark, cx, 0.66, cz - 0.24, 0.62, 0.5, 0.06, { collide: false, sdf: false, color: 0x6a5744 });
+      for (const dx of [-0.26, 0.26]) for (const dz of [-0.22, 0.22]) {
+        this.box(f, M.rust, cx + dx, 0.21, cz + dz, 0.04, 0.42, 0.04, { collide: false, sdf: false });
+      }
+      this.box(f, M.greyDark, R.x0 + 1.2, 0.42, R.z1 - 0.7, 0.78, 0.12, 1.85, { color: 0x88714f });
+      for (const dz of [-0.8, 0.8]) this.box(f, M.rust, R.x0 + 1.2, 0.2, R.z1 - 0.7 + dz, 0.7, 0.4, 0.06, { collide: false, sdf: false });
+    }
+    // 顶板下垂的电缆与灯泡线
+    for (let i = 0; i < 5; i++) {
+      this.box(f, M.dark, R.x0 + 0.8 + i * 1.05, romTopL - 0.12 - (i % 2) * 0.06, (R.z0 + R.z1) / 2 + 0.4, 0.05, 0.05, 2.4,
+        { collide: false, sdf: false });
+    }
+    // 墙上的电台与地图板
+    this.box(f, M.rust, R.x0 + 0.42, 1.12, R.z0 + 4.0, 0.24, 0.5, 0.7, { collide: false, sdf: false });
+    this.box(f, M.greyDark, R.x1 - 0.42, 1.55, R.z0 + 4.4, 0.06, 0.75, 1.05, { collide: false, sdf: false, color: 0x8a7554 });
 
     // ---------- 登记"有顶的地下空间"，让玩家能站在地表以下 ----------
     this.underground.push({
@@ -1280,10 +1391,10 @@ export class World {
       this.vis(f, M.soffit, sx2 * (W / 2 + 0.16), plinth + H + 0.02, 0, 0.62, 0.05, D + 0.42);
     }
     // 顶部木天花：仰视不再直接看到天/黑洞
-    this.vis(f, M.grey, 0, plinth + H - 0.07, 0, W - 0.16, 0.07, D - 0.16, { color: 0x4a3c2e });
+    this.vis(f, M.soffit, 0, plinth + H - 0.07, 0, W - 0.16, 0.07, D - 0.16, { color: 0x6a5741 });
     // 室内一点暖光（破屋里也不至于全黑）
     if (o.light !== false) {
-      const pl = new THREE.PointLight(0xffd9b8, 2.5, 6.8, 2.0);
+      const pl = new THREE.PointLight(0xffd9b8, 7.0, 10, 1.6);
       pl.position.set(f.wx(0, 0.5), f.wy(plinth + H - 0.45), f.wz(0, 0.5));
       this.root.add(pl);
     }
@@ -1970,6 +2081,10 @@ export class World {
     return h;
   }
 }
+
+
+
+
 
 
 

@@ -248,9 +248,12 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
     uSunIntensity: { value: 3.0 },
     uOpacity: { value: opts.opacity ?? 1.0 },
     uPuddle: { value: opts.puddle ? 1.0 : 0.0 },
-    // 水域遮罩：只有设计好的水塘/沼地才出水，其余低洼地不会被水面平面糊成灰膜
-    uMaskA: { value: new THREE.Vector4(43, 31, 17.5, 0) },
-    uMaskB: { value: new THREE.Vector4(57, -53, 13.0, 0) },
+    // 水域遮罩：水塘（含 creek 由地形深度自然决定），古墓土丘不积水
+    uMaskA: { value: new THREE.Vector4(43, 31, 30.0, 0) },
+    uMaskB: { value: new THREE.Vector4(57, -53, 0.0, 0) },
+    // 地堡基坑/坡道：地形被挖到水面以下，但不是水，必须挖掉
+    uPitA: { value: new THREE.Vector4(54, -47, -0.86, 3.25) },
+    uPitB: { value: new THREE.Vector4(7.3, 15.4, 25.0, 1.0) },
     // 平面镜反射（镜像相机渲到 RT，水面按屏幕空间采样）
     uReflTex: { value: null },
     uScreenRes: { value: new THREE.Vector2(1280, 720) },
@@ -285,7 +288,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
       uniform float uRange, uWorld, uWaterY, uTime, uWind, uRipple, uOpacity, uPuddle, uFogDensity, uSunIntensity;
       uniform sampler2D uHeight;
       uniform vec3 uFogColor;
-      uniform vec4 uMaskA, uMaskB;
+      uniform vec4 uMaskA, uMaskB, uPitA, uPitB;
       uniform sampler2D uReflTex;
       uniform vec2 uScreenRes;
       uniform float uReflOn;
@@ -406,7 +409,8 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         float th = -1.0;
         // 有平面镜反射时不再跑体素 sphere tracing：真反射更准，而且省掉整片水面的
         // 32 步 × 3D 贴图采样（这是水塘附近掉帧的主因）
-        if (uReflOn < 0.5) th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 88.0, hitP);
+        // 远处（>52 m）水面像素的 tracing 结果基本看不见，直接跳过，省掉大面积开销
+        if (uReflOn < 0.5 && dist < 52.0) th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 88.0, hitP);
         vec3 reflCol;
         vec3 skRaw = skySample(refl);
         float skLum = dot(skRaw, vec3(0.299, 0.587, 0.114));
@@ -475,7 +479,7 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
 
         // 太阳镜面高光（收窄能量 + 远处软化，避免白色噪点）
         float specSoft = 1.0 - smoothstep(18.0, 75.0, dist);
-        vec3 sunSpec = uSunColor * pow(max(dot(refl, uSunDir), 0.0), 860.0) * 1.15
+        vec3 sunSpec = uSunColor * pow(max(dot(refl, uSunDir), 0.0), 1500.0) * 0.55
           * clamp(uSunIntensity, 0.0, 3.0) * specSoft;
         // 浅水反射弱化：岸边水浅、直接看得到泥底，镜面感本来就弱
         float shallowK = 0.42 + 0.58 * smoothstep(0.02, 0.62, depth);
@@ -499,18 +503,31 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         // 水深不足就完全不出水面：低洼旱地不再被水面平面覆盖。
         // 淡入区间拉长，让水/岸的交界是一条湿痕而不是硬切的分界线
         float alpha = smoothstep(0.10, 1.15, depN + 0.26 * (tn_fbm(vWPos.xz * 1.3) - 0.5)) * (0.92 + 0.08 * smoothstep(0.4, 1.6, depth));
-        // 水域遮罩：只有水塘/沼地范围出水；边缘用噪声扰动，避免出现几何感很强的圆弧/直切边
+        // 水域遮罩：河道 + 水池（形状由地形深度自然决定，不再用圆弧硬切）
         float jitter = 1.5 * (tn_fbm(vWPos.xz * 0.33) - 0.5);
         float mK = 0.0;
-        mK = max(mK, 1.0 - smoothstep(uMaskA.z * 0.62, uMaskA.z, length(vWPos.xz - uMaskA.xy) + jitter));
-        mK = max(mK, 1.0 - smoothstep(uMaskB.z * 0.62, uMaskB.z, length(vWPos.xz - uMaskB.xy) + jitter));
+        // 河道：中心线与挖槽宽度来自 terrain.js 的 creekX / creekHalfW
+        float creekC = -42.0 + 7.5 * sin(vWPos.z * 0.034 + 0.9) + 2.6 * sin(vWPos.z * 0.115 + 2.1);
+        float creekHW = 6.2 + 1.8 * sin(vWPos.z * 0.06 + 1.7);
+        float dCreek = abs(vWPos.x - creekC) + jitter * 0.7;
+        mK = max(mK, 1.0 - smoothstep(creekHW * 0.94, creekHW * 1.22, dCreek));
+        mK = max(mK, 1.0 - smoothstep(uMaskA.z * 0.55, uMaskA.z, length(vWPos.xz - uMaskA.xy) + jitter * 1.6));
         if (mK <= 0.001) discard;
+        // 地堡基坑 / 入口坡道：挖到水面以下但坑底是干的，用矩形精确排除
+        if (uPitB.w > 0.5) {
+          vec2 dq = vWPos.xz - uPitA.xy;
+          float cp = cos(uPitA.z), sp = sin(uPitA.z);
+          float plx = dq.x * cp - dq.y * sp;
+          float plz = dq.x * sp + dq.y * cp;
+          if (abs(plx) < uPitA.w + 1.1 && plz > uPitB.x - 1.7 && plz < uPitB.z + 1.5) discard;
+        }
         alpha *= uOpacity * mK;
         gl_FragColor = vec4(col, alpha);
       }`,
   });
   return mat;
 }
+
 
 
 

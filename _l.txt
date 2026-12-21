@@ -1,0 +1,3 @@
+SEARCHING {"hidden":false,"name":"衣柜","spec":"2×3 · core-wardrobe-33","cells":6,"note":"搜索中…（放大镜在找东西）"}
+DONE {"hidden":false,"note":"空 · 按 X 关闭","spec":"2×3 · core-wardrobe-33"}
+ERRS none

@@ -1,0 +1,2 @@
+INFO {"fps":60,"frustum":true,"mapBox":""}
+ERRS none

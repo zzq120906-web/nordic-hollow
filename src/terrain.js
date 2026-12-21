@@ -97,10 +97,19 @@ export function roadInfo(x, z) {
 
 /** 水池中心 */
 export const POND = { x: 43, z: 31, r: 15.5 };
-// 真正会积水的范围（与水面 shader 的 uMaskA/uMaskB 保持一致）：
-// 其它任何低于 WATER_LEVEL 的地方（地堡基坑、地下走廊等）都是干的，不能算涉水。
-export const WET_ZONES = [{ x: 43, z: 31, r: 17.5 }, { x: 57, z: -53, r: 13.0 }];
+// 真正会积水的范围（与水面 shader 里的 mask 保持一致）：
+// 溪流河道 + 水池 + 古墓边的小水洼；地堡基坑/坡道不算水（坑底是干的）。
+export const WET_ZONES = [{ x: 43, z: 31, r: 19.5 }];
+/** 溪流半宽（与 terrainBase 的挖槽宽度同源） */
+export function creekHalfW(z) { return 6.2 + 1.8 * Math.sin(z * 0.06 + 1.7); }
 export function inWaterZone(x, z) {
+  // 地堡基坑 / 坡道：低于水面但是干坑，永远不算水（否则会套上水下滤镜）
+  const bc = Math.cos(BUNKER.rot), bs = Math.sin(BUNKER.rot);
+  const bdx = x - BUNKER.x, bdz = z - BUNKER.z;
+  const blx = bdx * bc - bdz * bs, blz = bdx * bs + bdz * bc;
+  if (Math.abs(blx) < BUNKER.hx + 1.2 && blz > BUNKER.z0 - 1.8 && blz < BUNKER.rampEnd + 1.5) return false;
+  // 河道：中心线两侧一个半宽以内都算水域
+  if (Math.abs(x - creekX(z)) < creekHalfW(z) * 1.05) return true;
   for (const w of WET_ZONES) if (Math.hypot(x - w.x, z - w.z) < w.r) return true;
   return false;
 }

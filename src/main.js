@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { SkySystem } from './sky.js';
-import { createTerrain, buildTerrainGrid, gridHeight, terrainHeight, WORLD_SIZE, WATER_LEVEL, surfaceWeights, ROADS, roadInfo } from './terrain.js';
+import { createTerrain, buildTerrainGrid, gridHeight, terrainHeight, WORLD_SIZE, WATER_LEVEL, surfaceWeights, ROADS, roadInfo, inWaterZone, POND, BUNKER } from './terrain.js';
 import { SDFScene } from './sdf.js';
 import { World } from './world.js';
 import { Player, STANCE } from './player.js';
@@ -398,14 +398,25 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' || e.code === 'ControlLeft') player && player.toggleCrouch();
   if (e.code === 'KeyZ') player && player.toggleProne();
   if (e.code === 'KeyT') cycleWeather();
+  if (e.code === 'KeyM') {
+    const box = document.getElementById('mapbox');
+    if (box) {
+      if (!mapShown) mapUnroll();
+      else box.classList.toggle('hidden');
+    }
+  }
   if (e.code === 'KeyG') cycleQuality();
   if (e.code === 'KeyR') { if (player) { player.pos.set(world.spawn.x, terrainHeight(world.spawn.x, world.spawn.z) + 0.2, world.spawn.z); player.vel.set(0, 0, 0); player.vy = 0; player.yaw = world.spawnYaw; } }
   if (e.code === 'KeyF') { e.preventDefault(); interactNow(); }
+  if (e.code === 'KeyX') {
+    if (lootOpen) { e.preventDefault(); closeLoot(); }
+    return;
+  }
 });
 window.addEventListener('keyup', (e) => { keys.delete(e.code); });
 window.addEventListener('blur', () => { keys.clear(); input.jump = false; input.runTouch = false; input.run = false; });
 
-// 交互提示本身可点（手机端点一下就搜/开关，不必瞄准）
+// 交互提示本身可点（手机端点一下就进容器页面，不必瞄准）
 {
   const ip = document.getElementById('interact');
   if (ip) {
@@ -413,12 +424,21 @@ window.addEventListener('blur', () => { keys.clear(); input.jump = false; input.
       ev.preventDefault(); ev.stopPropagation(); interactNow();
     });
   }
+  const bx = document.getElementById('loot-x');
+  if (bx) {
+    bx.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); closeLoot(); });
+  }
 }
 // 关页/刷新前落盘，容器状态不丢
 window.addEventListener('pagehide', () => { if (world && world.containers) world.containers.save(true); });
 
 function readKeys() {
   const k = keys;
+  // 容器页面打开时锁住移动（鼠标仍可自由移动、可点 × 关闭）
+  if (lootOpen) {
+    input.forward = 0; input.right = 0; input.run = false; input.lean = 0; input.jump = false;
+    return;
+  }
   input.forward = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
   input.right = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
   input.run = k.has('ShiftLeft') || k.has('ShiftRight');
@@ -453,7 +473,7 @@ document.addEventListener('pointerlockchange', () => {
   state.locked = document.pointerLockElement === canvas;
   // Esc 由浏览器接管（退出指针锁定）：这里不再弹暂停遮罩，改成"按住左键拖动环视"，
   // 避免与浏览器的 Esc 交互打架；需要暂停请按 P。
-  if (!state.locked && wasLocked && !input.usingTouch && state.started) {
+  if (!state.locked && wasLocked && !input.usingTouch && state.started && !lootOpen) {
     state.dragLook = true;
     showDragHint();
   }
@@ -887,11 +907,44 @@ function renderFrame(dt) {
   });
 }
 
-/* ---------------- 容器交互（PC: F / 手机: 点击提示） ---------------- */
+/* ---------------- 容器交互（PC: F / 手机: 点击提示） ----------------
+   流程：准星对准容器 → 提示「F 交互」→ 按 F 进入容器页面（页面里放大镜转两圈）
+        → 搜完显示结果（本阶段为空）→ 按 X 或点 × 关闭，鼠标解锁可以自由移动
+------------------------------------------------------------------ */
 let _iKey = '';
+let lootOpen = false;
+let lootId = '';
+
+function lootEl() { return document.getElementById('loot'); }
+
+function closeLoot() {
+  const el = lootEl();
+  lootOpen = false; lootId = '';
+  if (el) { el.hidden = true; el.classList.remove('searching'); }
+  _iKey = '';
+  if (!input.usingTouch && state.started && !state.paused) {
+    try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+}
+
+function openLoot(c) {
+  lootOpen = true; lootId = c.id;
+  // 让鼠标可用：退出指针锁定，视角暂时不动
+  state.dragLook = false;
+  if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) {} }
+  _iKey = '';
+}
+
 function interactNow() {
   if (!world.containers || !state.started || state.paused) return;
-  world.containers.interactTarget();
+  const c = world.containers.target;
+  if (!c) return;
+  if (lootOpen && lootId === c.id) { closeLoot(); return; }
+  if (c.search === 'UNSEARCHED') world.containers.interactTarget();   // 进页面同时开搜
+  else if (c.open === 'CLOSED' || c.open === 'CLOSING') world.containers.interactTarget(); // 已搜过：拉开一次
+  // 立刻落盘：避免"每次回来容器都像没搜过"
+  try { world.containers.save(true); } catch (e) {}
+  openLoot(c);
   updateInteractUI(true);
 }
 
@@ -900,50 +953,75 @@ function updateInteractUI(force = false) {
   const bar = document.getElementById('interact-bar');
   if (!el) return;
   const c = world.containers ? world.containers.target : null;
-  const loot = document.getElementById('loot');
+  const loot = lootEl();
   if (!c || !state.started || state.paused) {
     if (!el.hidden) el.hidden = true;
     if (bar && !bar.hidden) bar.hidden = true;
-    if (loot && !loot.hidden) loot.hidden = true;
+    if (loot && !loot.hidden) { loot.hidden = true; loot.classList.remove('searching'); lootOpen = false; lootId = ''; }
     _iKey = '';
     return;
   }
-  const key = c.id + '|' + c.search + '|' + c.open;
+  // 提示条：只显示「F 交互」+ 容器名
+  const key = c.id + '|' + c.search;
   if (force || key !== _iKey) {
     _iKey = key;
     const txt = document.getElementById('interact-text');
-    if (txt) txt.textContent = c.label + ' · ' + c.spec.name + ' ' + c.grid[0] + '×' + c.grid[1];
+    if (txt) txt.textContent = '交互 · ' + c.spec.name;
     el.hidden = false;
-    // 搜刮面板：规格格（按容器的固定网格规格生成）+ 状态
-    if (loot) {
-      if (c.search === 'UNSEARCHED') {
-        loot.hidden = true;
-      } else {
-        loot.hidden = false;
-        const nm = document.getElementById('loot-name');
-        const sp = document.getElementById('loot-spec');
-        const gd = document.getElementById('loot-grid');
-        const nt = document.getElementById('loot-note');
-        if (nm) nm.textContent = c.spec.name;
-        if (sp) sp.textContent = c.grid[0] + '×' + c.grid[1] + ' · ' + c.id;
-        if (gd) {
-          gd.style.gridTemplateColumns = 'repeat(' + c.grid[0] + ', 26px)';
-          const need = c.grid[0] * c.grid[1];
-          if (gd.childElementCount !== need) {
-            gd.innerHTML = '';
-            for (let i = 0; i < need; i++) gd.appendChild(document.createElement('i'));
-          }
-        }
-        if (nt) nt.textContent = c.search === 'SEARCHING' ? '搜索中 · 请稍候' : '已搜索 · 内部空置';
+  }
+  if (!loot) return;
+  // 页面打开时不再显示「F 交互」提示条（页面底部已经有操作说明）
+  if (lootOpen && lootId === c.id && !el.hidden) el.hidden = true;
+  // 页面内容
+  if (!lootOpen || lootId !== c.id) {
+    if (!loot.hidden) loot.hidden = true;
+    return;
+  }
+  loot.hidden = false;
+  const nm = document.getElementById('loot-name');
+  const sp = document.getElementById('loot-spec');
+  const gd = document.getElementById('loot-grid');
+  const nt = document.getElementById('loot-note');
+  const rs = document.getElementById('loot-result');
+  const mag = document.getElementById('loot-mag');
+  if (nm && nm.dataset.id !== c.id) {
+    nm.dataset.id = c.id;
+    nm.textContent = c.spec.name;
+    if (sp) sp.textContent = c.grid[0] + '×' + c.grid[1] + ' · ' + c.id;
+    if (gd) {
+      gd.style.gridTemplateColumns = 'repeat(' + c.grid[0] + ', 26px)';
+      const need = c.grid[0] * c.grid[1];
+      if (gd.childElementCount !== need) {
+        gd.innerHTML = '';
+        for (let i = 0; i < need; i++) gd.appendChild(document.createElement('i'));
       }
     }
   }
-  if (c.search === 'SEARCHING') {
-    const p = Math.max(0, Math.min(1, 1 - c.timer / 1.25));
-    if (bar) {
-      bar.hidden = false;
-      bar.firstElementChild.style.width = (p * 100).toFixed(1) + '%';
+  const searching = c.search === 'SEARCHING';
+  loot.classList.toggle('searching', searching);
+  if (mag) {
+    if (searching) {
+      if (!mag.classList.contains('on')) {
+        mag.classList.remove('done');
+        void mag.offsetWidth;                 // 重启动画
+        mag.classList.add('on');
+      }
+    } else if (mag.classList.contains('on')) {
+      mag.classList.remove('on');
+      mag.classList.add('done');
     }
+  }
+  if (rs) {
+    if (c.search === 'SEARCHED') { rs.textContent = '什么都没有 · 内部空置'; rs.classList.add('show'); }
+    else { rs.textContent = ''; rs.classList.remove('show'); }
+  }
+  if (nt) {
+    nt.textContent = searching ? '搜索中…（放大镜在找东西）'
+      : (c.search === 'SEARCHED' ? '空 · 按 X 关闭' : '按 X 关闭');
+  }
+  if (searching) {
+    const p = Math.max(0, Math.min(1, 1 - c.timer / 1.25));
+    if (bar) { bar.hidden = false; bar.firstElementChild.style.width = (p * 100).toFixed(1) + '%'; }
     const lp = document.getElementById('loot-prog');
     if (lp) { lp.hidden = false; lp.firstElementChild.style.width = (p * 100).toFixed(1) + '%'; }
   } else {
@@ -952,6 +1030,153 @@ function updateInteractUI(force = false) {
     if (lp && !lp.hidden) lp.hidden = true;
   }
 }
+
+/* ---------------- 植被视野中心（视锥扇形生成） ---------------- */
+const _vegCenter = new THREE.Vector3();
+const _vegOff = new THREE.Vector3();
+const _vegFwd = new THREE.Vector3();
+let _vegYaw = 1e9, _vegInit = false;
+
+/* ---------------- 纸质地图（左上角） ----------------
+   静态层只画一次（地形色块 + 道路 + 建筑轮廓 + 水塘），
+   每 8 帧叠一次玩家箭头，避免每帧重绘整张图。
+------------------------------------------------------------------ */
+const MAP_PX = 230;const MAP_EXT = 132;                 // 世界坐标 ±132 m 映射到画布
+let mapStatic = null, mapCtx = null, mapTick = 0, mapShown = false;
+
+function wx2m(v) { return (v / MAP_EXT) * (MAP_PX / 2) + MAP_PX / 2; }
+
+function buildMapStatic() {
+  const cv = document.createElement('canvas');
+  cv.width = MAP_PX; cv.height = MAP_PX;
+  const g = cv.getContext('2d');
+  // 底色（羊皮纸）
+  g.fillStyle = '#e7d6b4';
+  g.fillRect(0, 0, MAP_PX, MAP_PX);
+  // 地形：按高度抽样上色（越高的地方越亮的米色，低处偏暗）
+  const step = 6;
+  for (let y = 0; y < MAP_PX; y += step) {
+    for (let x = 0; x < MAP_PX; x += step) {
+      const wx = (x - MAP_PX / 2) / (MAP_PX / 2) * MAP_EXT;
+      const wz = (y - MAP_PX / 2) / (MAP_PX / 2) * MAP_EXT;
+      const h = terrainHeight(wx, wz);
+      const t = Math.max(0, Math.min(1, (h + 3) / 22));
+      const r = 214 - t * 34, gg = 194 - t * 22, b = 156 - t * 10;
+      g.fillStyle = 'rgba(' + (r | 0) + ',' + (gg | 0) + ',' + (b | 0) + ',0.55)';
+      g.fillRect(x, y, step + 1, step + 1);
+    }
+  }
+  // 等高线（用高度带描边，做出"手绘地形图"的层次）
+  g.lineWidth = 0.6;
+  for (let band = -2; band < 20; band += 3) {
+    g.strokeStyle = 'rgba(112,86,52,' + (band % 6 === 0 ? 0.30 : 0.16) + ')';
+    g.beginPath();
+    const N = 92;
+    for (let i = 0; i <= N; i++) {
+      // 沿着"等高线"扫：以圆为参数近似，够画出层次感
+      let px = 0, py = 0, found = false;
+      for (let a = 0; a < 64; a++) {
+        const ang = (a / 64) * Math.PI * 2 + i * 0.01;
+        const rad = 22 + band * 4.6;
+        const wx = Math.cos(ang) * rad, wz = Math.sin(ang) * rad;
+        if (Math.abs(terrainHeight(wx, wz) - band) < 1.4) { px = wx2m(wx); py = wx2m(wz); found = true; break; }
+      }
+      if (!found) continue;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.stroke();
+  }
+  // 水塘：填充 + 岸线
+  {
+    g.beginPath();
+    const N = 48;
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const pR = POND.r + 2.2 * Math.sin(a * 2.7 + 1.1) + 1.4 * Math.sin(a * 5.3);
+      const x = wx2m(POND.x + Math.cos(a) * pR * 0.96), y = wx2m(POND.z + Math.sin(a) * pR * 0.96);
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath();
+    g.fillStyle = 'rgba(110,146,158,.55)';
+    g.fill();
+    g.strokeStyle = 'rgba(60,92,104,.75)'; g.lineWidth = 1; g.stroke();
+  }
+  // 道路
+  for (const r of ROADS) {
+    g.beginPath();
+    r.pts.forEach((p, i) => {
+      const x = wx2m(p[0]), y = wx2m(p[1]);
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    });
+    g.setLineDash(r.kind === 'main' ? [] : [4, 3]);
+    g.lineWidth = Math.max(1.2, r.w * 0.7);
+    g.strokeStyle = 'rgba(122,96,62,.62)';
+    g.stroke();
+    g.setLineDash([]);
+  }
+  // 建筑轮廓（footprints）
+  g.strokeStyle = 'rgba(74,52,30,.85)';
+  g.fillStyle = 'rgba(120,92,58,.30)';
+  g.lineWidth = 1.1;
+  for (const fp of world.footprints) {
+    const s = Math.max(2.4, fp.r * (MAP_PX / (MAP_EXT * 2)) * 1.1);
+    const x = wx2m(fp.x), y = wx2m(fp.z);
+    g.beginPath();
+    g.rect(x - s, y - s, s * 2, s * 2);
+    g.fill(); g.stroke();
+  }
+  // 地堡标记（三角坑）
+  g.beginPath();
+  const bx = wx2m(BUNKER.x), by = wx2m(BUNKER.z);
+  g.moveTo(bx, by - 4); g.lineTo(bx + 4, by + 3); g.lineTo(bx - 4, by + 3); g.closePath();
+  g.fillStyle = 'rgba(70,70,64,.8)'; g.fill();
+  // 指北针
+  g.save();
+  g.translate(MAP_PX - 20, 18);
+  g.fillStyle = 'rgba(70,50,28,.85)';
+  g.beginPath(); g.moveTo(0, -9); g.lineTo(3.4, 3); g.lineTo(0, 0.6); g.lineTo(-3.4, 3); g.closePath(); g.fill();
+  g.font = '7px serif'; g.fillStyle = 'rgba(70,50,28,.9)'; g.textAlign = 'center';
+  g.fillText('N', 0, 11);
+  g.restore();
+  // 图框
+  g.strokeStyle = 'rgba(96,72,44,.55)'; g.lineWidth = 2;
+  g.strokeRect(3, 3, MAP_PX - 6, MAP_PX - 6);
+  return cv;
+}
+
+function mapUnroll() {
+  const box = document.getElementById('mapbox');
+  if (!box || mapShown) return;
+  if (!mapStatic) { mapStatic = buildMapStatic(); mapCtx = document.getElementById('mapcv')?.getContext('2d'); }
+  if (!mapCtx) return;
+  mapShown = true;
+  box.classList.remove('hidden');
+  box.classList.add('rolled');
+  drawMap(true);
+  // 让"卷起"先画一帧，再铺开
+  setTimeout(() => box.classList.remove('rolled'), 60);
+}
+
+function drawMap() {
+  const box = document.getElementById('mapbox');
+  if (!mapCtx || !mapStatic || !box || box.classList.contains('rolled') || box.classList.contains('hidden')) return;
+  const g = mapCtx;
+  g.clearRect(0, 0, MAP_PX, MAP_PX);
+  g.drawImage(mapStatic, 0, 0);
+  // 玩家箭头
+  const px = wx2m(player.pos.x), py = wx2m(player.pos.z);
+  g.save();
+  g.translate(px, py);
+  g.rotate(-player.yaw);
+  g.beginPath();
+  g.moveTo(0, -6); g.lineTo(4.2, 5); g.lineTo(0, 2.4); g.lineTo(-4.2, 5); g.closePath();
+  g.fillStyle = 'rgba(168,54,40,.95)';
+  g.strokeStyle = 'rgba(255,240,220,.9)'; g.lineWidth = 0.9;
+  g.fill(); g.stroke();
+  g.restore();
+}
+
+/* ---------------- 纸质地图（左上角） END ---------------- */
 
 function loop(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000);
@@ -974,16 +1199,35 @@ function loop(now) {
   if (input.usingTouch && input.runTouch) input.run = true;
   if (player) {
     player.update(dt, input, false);
-    world.grass.update(dt, player.pos, sky.wind, 12);
-    world.tallGrass.update(dt, player.pos, sky.wind, 12);
+    // 植被：只在"看得见的地方"生成 —— 以视线方向前移的圆作为生成中心，
+    // 背后的那一片草不再造，转身超过阈值才重新定位（避免每帧重建）。
+    const gc = _vegCenter;
+    if (state.frustumCull) {
+      const yaw = player.yaw;
+      if (Math.abs(yaw - _vegYaw) > 0.5 || _vegInit === false) {
+        _vegYaw = yaw; _vegInit = true;
+        _vegOff.copy(player.pos).addScaledVector(_vegFwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)), 10.5);
+      } else {
+        _vegOff.set(player.pos.x, player.pos.y, player.pos.z).addScaledVector(_vegFwd.set(-Math.sin(_vegYaw), 0, -Math.cos(_vegYaw)), 10.5);
+      }
+      gc.copy(_vegOff);
+    } else {
+      gc.copy(player.pos);
+    }
+    world.grass.update(dt, gc, sky.wind, 12);
+    world.tallGrass.update(dt, gc, sky.wind, 12);
   }
   // 容器：距离剔除 + 开关动画 + 搜索进度 + 交互目标
   if (world.containers) {
     world.containers.update(dt, player, camera);
     updateInteractUI();
   }
-  // 水下程度（相机低于水面）：用于后期水下色偏/浑浊
-  const underTarget = (player && camera.position.y < WATER_LEVEL - 0.02) ? 1 : 0;
+  // 地图玩家箭头（8 帧一次，省开销）
+  if (mapShown && (mapTick++ & 7) === 0) drawMap();
+  // 水下程度（相机低于水面且人确实在水域里）：用于后期水下色偏/浑浊
+  // 注意：地堡基坑/地下走廊的标高也低于水面，但那里没有水，不能套水下滤镜
+  const inWet = player ? inWaterZone(player.pos.x, player.pos.z) : false;
+  const underTarget = (player && inWet && camera.position.y < WATER_LEVEL - 0.02) ? 1 : 0;
   state.under += (underTarget - state.under) * Math.min(1, dt * 6);
 
   const t0 = performance.now();
@@ -1060,6 +1304,8 @@ function bindUI() {
     const dh = $('drag-hint');
     if (dh) { dh.hidden = false; dh.classList.toggle('show', state.dragLook && !input.usingTouch); }
     updateHudVisibility();
+    // 地图：进入后从"卷起"铺开
+    mapUnroll();
     if (input.usingTouch) return;
     try {
       const p = canvas.requestPointerLock();
@@ -1069,17 +1315,17 @@ function bindUI() {
   $('start').addEventListener('click', enterGame);
   $('start').addEventListener('touchend', enterGame, { passive: false });
   document.querySelectorAll('[data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === state.tier));
-  // 渲染距离
-  const rng = $('rng-drawdist');
-  if (rng) {
-    const saved = Number(localStorage.getItem('nh_drawdist') || 100);
-    rng.value = String(Math.min(130, Math.max(60, saved)));
-    applyDrawDistance(rng.value);
-    rng.addEventListener('input', () => {
-      applyDrawDistance(rng.value);
-      try { localStorage.setItem('nh_drawdist', rng.value); } catch (e) {}
+  // 渲染方式：不再用「渲染距离」滑杆，改成视野扇形生成 + 视锥剔除
+  const chkF = $('chk-frustum');
+  if (chkF) {
+    state.frustumCull = localStorage.getItem('nh_frustum') !== '0';
+    chkF.checked = state.frustumCull;
+    chkF.addEventListener('change', () => {
+      state.frustumCull = chkF.checked;
+      try { localStorage.setItem('nh_frustum', chkF.checked ? '1' : '0'); } catch (e) {}
     });
   }
+  applyDrawDistance(100);
   // 天气自动变化
   const chk = $('chk-auto-weather');
   if (chk) {
@@ -1162,3 +1408,5 @@ window.addEventListener('error', (e) => {
   const el = $('load-text');
   if (el && !state.running) el.textContent = '运行错误：' + e.message;
 });
+
+

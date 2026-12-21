@@ -65,6 +65,13 @@
   <div class="crosshair"><span></span></div>
 
   <div class="hud-top-left">
+    <!-- 纸质地图：卷起 → 铺开 -->
+    <div id="mapbox" class="rolled">
+      <div class="map-paper">
+        <canvas id="mapcv" width="230" height="230"></canvas>
+      </div>
+      <div class="map-foot"><span>北欧废墟 · 区域图</span><span class="map-key">M 收起</span></div>
+    </div>
     <div class="brand">NORDIC RUINS</div>
     <div class="tags">
       <span id="weather-tag">阴天</span>
@@ -87,18 +94,23 @@
         <span class="lbl">体力</span><span id="stamina-num">100</span>
       </div>
     </div>
-    <div class="keys-hint">WASD 移动 · Shift 奔跑 · C 蹲 · Z 趴 · Space 跳跃/翻越 · F 搜刮 · P 暂停 · Tab 设置</div>
+    <div class="keys-hint">WASD 移动 · Shift 奔跑 · Q/E 探头 · C 蹲 · Z 趴 · Space 跳 · F 交互 · M 地图 · P 暂停 · Tab 设置</div>
   </div>
   <div id="interact" hidden>
     <span class="ik">F</span><span id="interact-text">搜索</span>
   </div>
   <div id="interact-bar" hidden><i></i></div>
-  <!-- 搜刮面板：F 打开容器时显示规格格与搜索进度（当前阶段内部为空） -->
+  <!-- 容器页面：F 交互进入，页面里是一个放大镜搜索动画（当前阶段内部为空） -->
   <div id="loot" hidden>
+    <button id="loot-x" title="关闭 (X)">×</button>
     <div class="loot-head"><span id="loot-name">容器</span><span id="loot-spec">2×2</span></div>
-    <div id="loot-grid"></div>
+    <div class="loot-stage">
+      <div id="loot-grid"></div>
+      <div id="loot-mag"><div class="mag-lens"></div><div class="mag-handle"></div></div>
+      <div id="loot-result">什么都没有</div>
+    </div>
     <div id="loot-prog" hidden><i></i></div>
-    <div id="loot-note">本阶段容器内部为空</div>
+    <div id="loot-note">搜索中…（按 X 关闭）</div>
   </div>
   <div id="perf-note"></div>
 </div>
@@ -118,12 +130,14 @@
       <button data-weather="fog">浓雾</button>
       <button data-weather="rain">小雨</button>
     </div>
-    <label class="s-check"><input type="checkbox" id="chk-auto-weather" checked /> 天气自动变化（约 3 分钟一轮）</label>
+    <label class="s-check"><input type="checkbox" id="chk-auto-weather" checked /> 天气自动随机变化（40–190 秒一轮）</label>
+    <p class="s-note">勾上就是随机换天，取消勾选后天气固定在你上面点的那个。</p>
   </div>
   <div class="s-group">
-    <label>渲染距离 <span id="drawdist-val">100%</span></label>
-    <div class="s-range"><input type="range" id="rng-drawdist" min="60" max="130" step="5" value="100" /></div>
-    <p class="s-note">同时影响雾的浓度、植被与阴影范围；数值越低帧率越高。</p>
+    <label>渲染方式</label>
+    <p class="s-note">已改为「只渲染看得见的地方」：植被按视线方向扇形生成，视野外的草不再生成；
+      远景靠雾与视锥剔除压掉，不再用一刀切的渲染距离。</p>
+    <label class="s-check"><input type="checkbox" id="chk-frustum" checked /> 视野精细渲染（视锥剔除）</label>
   </div>
   <div class="s-group">
     <label>画质档位</label>
@@ -163,7 +177,7 @@
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
     var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=6555cf6e';
+    var APP = './src/app.min.js?v=e5661d17';
     var TOTAL_FALLBACK = 655316;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
@@ -227,9 +241,10 @@
     }, 3000);
   })();
 </script>
-<script type="module" src="./src/app.min.js?v=6555cf6e"
+<script type="module" src="./src/app.min.js?v=e5661d17"
         onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>
+
 
 
