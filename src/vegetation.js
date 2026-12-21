@@ -294,7 +294,7 @@ export function makeBirch(rng, height = 10) {
   const trunkParts = [];
   const leafParts = [];
   const segs = 8;
-  let y = 0, rad = 0.17 + rng() * 0.04;
+  let y = 0, rad = 0.125 + rng() * 0.03;
   let bx = 0, bz = 0;
   for (let i = 0; i < segs; i++) {
     const h = height / segs;

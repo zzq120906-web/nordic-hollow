@@ -853,7 +853,7 @@ export class World {
   rockField(count) {
     const rng = this.rng;
     // 细分级别从 2 提到 3：石头有真正的棱面和裂痕，不再是低模"圆块"
-    const variants = [0, 1, 2, 3].map((i) => makeRockGeo(rng, i === 0 ? 4 : 3));
+    const variants = [0, 1, 2, 3].map(() => makeRockGeo(rng, 4));
     const mats = [this.mats.rock, this.mats.rockBig, this.mats.rock, this.mats.rockBig];
     const batches = variants.map((g, i) => new Batch(g, mats[i], { castShadow: true, receiveShadow: true, color: true }));
     const ROCK_M = { x: [2.9, 2.7, 3.1, 2.8], z: [2.6, 2.9, 2.7, 3.0] };   // 各变体在 XZ 上的实际半径（makeRockGeo 后≈1）
@@ -889,9 +889,11 @@ export class World {
       const topY = y + syy * 0.80;
       const rad = Math.max(sxx, szz) * 0.78;
       if (s > 0.70) {
+        // 只有"矮到能当下脚点"的石头才给 step，否则玩家走过路边会瞬间被弹到石顶（像瞬移）
+        const stepOK = (topY - hMin) <= 0.52;
         this.colliders.push({
-          cx: x, cz: z, yaw: 0, hx: rad * 0.92, hz: rad * 0.92,
-          minY: hMin - 0.6, maxY: topY, step: true,
+          cx: x, cz: z, yaw: 0, hx: rad * 0.86, hz: rad * 0.86,
+          minY: hMin - 0.6, maxY: topY, step: stepOK,
         });
       }
       this.sdf.addSphere(x, y, z, Math.max(sxx, syy, szz) * 0.66, 0x6a6a62);

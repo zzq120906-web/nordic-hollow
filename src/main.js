@@ -125,7 +125,21 @@ function setPaused(p) {
 }
 
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent)
-  || Math.min(window.screen.width, window.screen.height) < 620;
+  || (((navigator.maxTouchPoints || 0) > 0) && Math.min(window.screen.width, window.screen.height) < 620);
+
+/** 手机/平板：在所选档位上再压一档（像素、阴影、草量、水面步数），真机帧率优先 */
+function capForMobile(q) {
+  if (!IS_MOBILE) return q;
+  return {
+    ...q,
+    pixelRatio: Math.min(q.pixelRatio, 0.52),
+    shadowSize: Math.min(q.shadowSize, 640),
+    grassCount: Math.min(q.grassCount, 4200),
+    grassRadius: Math.min(q.grassRadius, 22),
+    sdfRes: Math.min(q.sdfRes, 96),
+    waterSteps: Math.min(q.waterSteps, 8),
+  };
+}
 
 async function init() {
   const isMobile = IS_MOBILE;
@@ -135,7 +149,7 @@ async function init() {
   state.tier = (forceTier && TIERS[forceTier]) ? forceTier : (saved && TIERS[saved] ? saved : (isMobile ? 'low' : 'medium'));
   // 玩家显式指定过档位（URL / 设置里点过）→ 不再自动降分辨率，保证"选了什么就是什么"
   state.manualTier = !!(forceTier && TIERS[forceTier]) || store.get('nr.manual') === '1';
-  state.quality = { ...TIERS[state.tier] };
+  state.quality = capForMobile({ ...TIERS[state.tier] });
   // 去掉 tier 参数，避免以后在设置里切档位时被 URL 里的旧档位压回去
   if (forceTier) {
     qp.delete('tier');
@@ -595,12 +609,12 @@ function setQuality(tier) {
   state.manualTier = true;
   // 立刻给出反馈（设置面板高亮 + HUD 标签），随后重建植被与光追体素
   state.tier = tier;
-  state.quality = { ...next };
+  state.quality = capForMobile({ ...next });
   syncTierUI();
   // 能即时生效的先立刻生效，用户不必等页面重载就能看见变化
   try {
     resize();
-    if (sky && sky.sun) sky.sun.shadow.mapSize.set(next.shadowSize, next.shadowSize);
+    if (sky && sky.sun) sky.sun.shadow.mapSize.set(state.quality.shadowSize, state.quality.shadowSize);
   } catch (e) {}
   const note = $('perf-note');
   if (note) { note.textContent = '已切到「' + next.label + '」画质，正在重建植被与光线追踪体素…'; note.classList.add('show'); }
