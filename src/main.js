@@ -44,8 +44,8 @@ const state = {
   drawDist: 1,
   drawDistBase: 0,
   autoWeather: true,
-  weatherTimer: 0,
-  weatherT0: 0,
+  weatherMax: 420,
+  weatherTimer: 0, weatherT0: 0,
   weatherNext: 0,
 };
 
@@ -641,8 +641,9 @@ function pickRandomWeather() {
   return pool[0];
 }
 function nextWeatherDelay() {
-  // 指数偏置：多数时候 40~100 秒一变，偶尔拖到 3 分钟
-  return 40 + Math.pow(Math.random(), 1.25) * 150;
+  // 指数偏置的随机：最短 90 s，最长由设置里的滑杆决定（默认 420 s）
+  const hi = Math.max(150, state.weatherMax || 420);
+  return 90 + Math.pow(Math.random(), 1.15) * (hi - 90);
 }
 function tickAutoWeather(dt) {
   if (!state.autoWeather || !sky || state.paused) return;
@@ -930,6 +931,12 @@ function renderFrame(dt) {
 let _iKey = '';
 let lootOpen = false;
 let lootId = '';
+const ZONE_NAME = {
+  core: '村舍区',
+  'B-camp': '森林营地',
+  'C-industry': '工业废弃区',
+  'D-bunker': '地下设备间',
+};
 
 function lootEl() { return document.getElementById('loot'); }
 
@@ -937,6 +944,7 @@ function closeLoot() {
   const el = lootEl();
   lootOpen = false; lootId = '';
   if (el) { el.hidden = true; el.classList.remove('searching'); }
+  document.body.classList.remove('looting');
   _iKey = '';
   if (!input.usingTouch && state.started && !state.paused) {
     try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
@@ -945,6 +953,7 @@ function closeLoot() {
 
 function openLoot(c) {
   lootOpen = true; lootId = c.id;
+  document.body.classList.add('looting');   // 隐藏手机虚拟按钮，别压在容器页上
   // 让鼠标可用：退出指针锁定，视角暂时不动
   state.dragLook = false;
   if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) {} }
@@ -1000,19 +1009,32 @@ function updateInteractUI(force = false) {
   const nt = document.getElementById('loot-note');
   const rs = document.getElementById('loot-result');
   const mag = document.getElementById('loot-mag');
+  const cells = c.grid[0] * c.grid[1];
   if (nm && nm.dataset.id !== c.id) {
     nm.dataset.id = c.id;
     nm.textContent = c.spec.name;
-    if (sp) sp.textContent = c.grid[0] + '×' + c.grid[1] + ' · ' + c.id;
+    // 只给玩家看规格与容量：内部 ID 是给我排查用的，绝不能出现在界面上
+    if (sp) sp.textContent = c.grid[0] + ' × ' + c.grid[1] + ' 格位 · 容量 ' + cells;
+    const zn = document.getElementById('loot-zone');
+    if (zn) zn.textContent = ZONE_NAME[c.zone] || '废弃区';
+    const cp = document.getElementById('loot-cap');
+    if (cp) cp.textContent = String(cells);
     if (gd) {
-      gd.style.gridTemplateColumns = 'repeat(' + c.grid[0] + ', 26px)';
-      const need = c.grid[0] * c.grid[1];
-      if (gd.childElementCount !== need) {
+      gd.style.setProperty('--cols', c.grid[0]);
+      // 格子按规格自适应：小箱子格子大、大衣柜格子小，铺满左侧展示区
+      const rows = c.grid[1];
+      const cell = Math.round(Math.min(104, Math.max(46, 330 / Math.max(c.grid[0], rows))));
+      gd.style.setProperty('--cell', cell + 'px');
+      if (gd.childElementCount !== cells) {
         gd.innerHTML = '';
-        for (let i = 0; i < need; i++) gd.appendChild(document.createElement('i'));
+        for (let i = 0; i < cells; i++) gd.appendChild(document.createElement('i'));
       }
     }
   }
+  const fn = document.getElementById('loot-found');
+  if (fn) fn.textContent = String(c.loot && c.loot.items ? c.loot.items.length : 0);
+  const st = document.getElementById('loot-state');
+  if (st) st.textContent = c.search === 'SEARCHED' ? '已搜索' : (c.search === 'SEARCHING' ? '搜索中' : '未搜索');
   const searching = c.search === 'SEARCHING';
   loot.classList.toggle('searching', searching);
   if (mag) {
@@ -1028,12 +1050,12 @@ function updateInteractUI(force = false) {
     }
   }
   if (rs) {
-    if (c.search === 'SEARCHED') { rs.textContent = '什么都没有 · 内部空置'; rs.classList.add('show'); }
+    if (c.search === 'SEARCHED') { rs.textContent = '搜索完毕 · 内部空置'; rs.classList.add('show'); }
     else { rs.textContent = ''; rs.classList.remove('show'); }
   }
   if (nt) {
-    nt.textContent = searching ? '搜索中…（放大镜在找东西）'
-      : (c.search === 'SEARCHED' ? '空 · 按 X 关闭' : '按 X 关闭');
+    nt.textContent = searching ? '搜索中… 放大镜正在翻找'
+      : (c.search === 'SEARCHED' ? '这一格已经翻空了 · X 关闭' : 'X 关闭');
   }
   if (searching) {
     const p = Math.max(0, Math.min(1, 1 - c.timer / 1.25));
@@ -1351,6 +1373,24 @@ function bindUI() {
       state.autoWeather = chk.checked;
       state.weatherTimer = 0;
       try { localStorage.setItem('nh_autoweather', chk.checked ? '1' : '0'); } catch (e) {}
+    });
+  }
+  // 随机间隔上限（秒）：90 s ~ 滑杆值
+  const rg = $('rng-wdelay');
+  state.weatherMax = Number(localStorage.getItem('nh_wdelay') || 420) || 420;
+  const syncDelayLabel = () => {
+    const hi = Math.round(state.weatherMax);
+    const a = $('wdelay-val'), b = $('wdelay-lbl');
+    if (a) a.textContent = '90–' + hi + ' 秒';
+    if (b) b.textContent = '90–' + hi + ' 秒';
+  };
+  if (rg) {
+    rg.value = String(state.weatherMax);
+    syncDelayLabel();
+    rg.addEventListener('input', () => {
+      state.weatherMax = Number(rg.value) || 420;
+      syncDelayLabel();
+      try { localStorage.setItem('nh_wdelay', String(state.weatherMax)); } catch (e) {}
     });
   }
   setWeather('clear');

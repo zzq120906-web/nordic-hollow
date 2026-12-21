@@ -19,7 +19,7 @@ const P = {
   friction: 11,
   jumpVel: 5.55,          // 起跳高度 ≈ 1.0 m，能跳上中等大小的石头
   gravity: 15.5,
-  stepHeight: 0.55,
+  stepHeight: 0.62,
   radius: 0.34,
   eye: { stand: 1.68, crouch: 1.03, prone: 0.42 },
   height: { stand: 1.80, crouch: 1.15, prone: 0.55 },
@@ -177,7 +177,7 @@ export class Player {
     for (let iter = 0; iter < 3; iter++) {
       let moved = false;
       for (const c of this.world.colliders) {
-        if (c.maxY <= feet + P.stepHeight) continue;   // 低矮台阶/石头可以踩上去
+        if (c.step && c.maxY <= feet + P.stepHeight) continue;   // 低矮台阶/木头台阶可以直接踩上去（楼梯不再卡脚）
         if (c.step && feet > c.maxY - 0.34) continue;  // 跳起后脚已过石头顶面：可以落上去，不当作墙
         if (c.minY >= feet + h) continue;             // 在头顶之上
         const dx = this.pos.x - c.cx, dz = this.pos.z - c.cz;
@@ -332,23 +332,23 @@ export class Player {
     }
     this.stepLag *= Math.max(0, 1 - dt * 12);
 
-    // ---- 水：只允许涉水行走（深水是墙，不游泳、不浮起） ----
+    // ---- 水：浅水涉水，深水自动浮起（不再有"深水空气墙"） ----
     // 地下空间（地堡）低于水面也不能算涉水
     const inRoom = !!this.world.roomAt(this.pos.x, this.pos.z, this.pos.y);
     const groundY = inRoom ? this.pos.y : terrainHeight(this.pos.x, this.pos.z);
     const wet = !inRoom && inWaterZone(this.pos.x, this.pos.z);
     const depth = wet ? WATER_LEVEL - groundY : -1;
     this.waterDepth = depth;
-    this.swimming = false;
-    if (wet && depth > 0.12 && this.pos.y < WATER_LEVEL + 0.05) {
-      // 超过可涉水深度：把这一步的位移退回（相当于踩到深水边界被挡住）
-      if (depth > P.wadeMaxDepth) {
-        this.pos.x = this._prevX ?? this.pos.x;
-        this.pos.z = this._prevZ ?? this.pos.z;
-        this.vel.x *= 0.2; this.vel.z *= 0.2;
-        const g2 = terrainHeight(this.pos.x, this.pos.z);
-        if (this.pos.y < g2) { this.pos.y = g2; this.vy = 0; this.grounded = true; }
-      }
+    if (wet && depth > 1.05 && !inRoom) {
+      // 深水：身体浮在水下，视线保持在水面之上（不会掉进"水下空腔"里）
+      this.swimming = true;
+      const swimY = WATER_LEVEL - 1.28;
+      this.pos.y += (swimY - this.pos.y) * Math.min(1, dt * 8);
+      if (this.pos.y < swimY - 0.02) this.pos.y = swimY;
+      this.vy = 0;
+      this.grounded = true;
+    } else {
+      this.swimming = false;
     }
     const depth2 = (this.world.roomAt(this.pos.x, this.pos.z, this.pos.y) || !inWaterZone(this.pos.x, this.pos.z)) ? -1 : WATER_LEVEL - terrainHeight(this.pos.x, this.pos.z);
     this.waterDepth = depth2;
@@ -420,3 +420,4 @@ export class Player {
 }
 
 export const PLAYER_CONST = P;
+

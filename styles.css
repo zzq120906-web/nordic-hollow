@@ -107,9 +107,11 @@ body.touch #mapcv{width:132px;height:132px}
   background:rgba(10,14,18,.5);border:1px solid rgba(190,212,228,.2);color:#c8dae8;font-size:13px;
   cursor:pointer;line-height:1;transition:.2s}
 #btn-settings:hover{background:rgba(30,44,56,.8);border-color:rgba(190,212,228,.45)}
-#settings{position:fixed;top:60px;right:24px;z-index:36;width:268px;padding:16px 16px 18px;
+#settings{position:fixed;top:60px;right:24px;z-index:36;width:284px;padding:16px 16px 18px;
+  max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;
   background:rgba(9,13,17,.9);border:1px solid rgba(150,180,205,.18);backdrop-filter:blur(10px);
   transform:translateX(12px);opacity:0;visibility:hidden;transition:.25s;border-radius:2px}
+body.touch #settings{width:min(86vw,300px);top:56px;right:14px;max-height:calc(100vh - 150px)}
 #settings.show{transform:none;opacity:1;visibility:visible}
 .s-head{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.22em;color:#d6e4ef}
 .s-head button{background:none;border:0;color:#7f94a6;font-size:16px;cursor:pointer}
@@ -185,44 +187,106 @@ body.touch #interact{bottom:212px;padding:11px 20px 11px 12px;font-size:14px}
 body.touch #interact .ik{display:none}
 
 /* ---------------- 搜刮面板（F 打开容器） ---------------- */
-#loot{position:fixed;left:50%;bottom:158px;transform:translateX(-50%);z-index:36;
-  width:min(78vw,360px);padding:12px 14px 11px;
-  background:rgba(9,13,18,.80);border:1px solid rgba(150,195,225,.26);border-radius:4px;
-  color:#dce9f5;backdrop-filter:blur(8px);transition:opacity .18s}
+/* 这是一个"大界面"：整屏压暗 + 居中大面板，左格子右信息 */
+#loot{position:fixed;inset:0;z-index:36;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 45%,rgba(8,10,13,.72),rgba(4,6,8,.90) 70%);
+  backdrop-filter:blur(2.5px);transition:opacity .16s}
 #loot[hidden]{display:none!important}
-#loot .loot-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-right:26px;
-  padding-bottom:7px;margin-bottom:8px;border-bottom:1px solid rgba(150,195,225,.18)}
-#loot-name{font-size:12.5px;letter-spacing:.10em;color:#eaf4ff}
-#loot-spec{font-size:10.5px;letter-spacing:.12em;color:#8fb4cf}
-#loot-grid{display:grid;gap:3px;justify-content:center}
-#loot-grid i{display:block;width:26px;height:26px;border:1px solid rgba(150,195,225,.22);
-  border-radius:2px;background:rgba(150,195,225,.05)}
-#loot-x{position:absolute;top:6px;right:8px;width:22px;height:22px;line-height:18px;text-align:center;
-  font:inherit;font-size:15px;color:#9fb8cb;background:rgba(40,56,70,.5);border:1px solid rgba(150,195,225,.28);
-  border-radius:3px;cursor:pointer;pointer-events:auto}
-#loot-x:hover{color:#eaf4ff;background:rgba(70,100,130,.6)}
-.loot-stage{position:relative;padding:10px 0 4px;min-height:86px;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:8px}
-/* 放大镜：进入容器页面后在中间转两圈 */
-#loot-mag{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;
-  opacity:0;pointer-events:none;transform-origin:50% 50%}
-#loot-mag.on{opacity:1;animation:magspin 1.6s cubic-bezier(.35,.08,.3,1) 1 forwards}
-#loot-mag.done{opacity:0;transition:opacity .25s}
-@keyframes magspin{from{transform:rotate(-140deg)}to{transform:rotate(580deg)}}
-.mag-lens{position:absolute;left:0;top:0;width:38px;height:38px;border:2.5px solid rgba(226,240,250,.92);
-  border-radius:50%;background:radial-gradient(circle at 34% 32%,rgba(226,240,250,.22),rgba(140,190,225,.05) 60%,transparent 70%);
-  box-shadow:0 0 12px rgba(140,190,225,.35)}
-.mag-handle{position:absolute;right:2px;bottom:4px;width:4px;height:18px;border-radius:2px;
-  background:rgba(226,240,250,.92);transform:rotate(-45deg);transform-origin:top center}
-#loot-result{margin-top:2px;font-size:11px;letter-spacing:.14em;color:#9fb6c9;opacity:0;transition:opacity .3s}
-#loot-result.show{opacity:1;color:#cfe0ee}
-#loot.searching #loot-grid{opacity:.35;filter:blur(1px)}
+#loot .loot-panel{position:relative;width:min(92vw,880px);height:min(84vh,560px);
+  display:flex;flex-direction:column;
+  background:linear-gradient(168deg,rgba(26,28,31,.985),rgba(15,17,20,.985));
+  border:1px solid rgba(196,166,110,.34);border-radius:5px;
+  box-shadow:0 26px 70px rgba(0,0,0,.66),inset 0 1px 0 rgba(240,220,180,.07);
+  color:#dfe4ea;overflow:hidden}
+/* 面板四角装饰（摸金界面那种描边角标） */
+#loot .loot-panel::before,#loot .loot-panel::after{content:'';position:absolute;width:20px;height:20px;
+  border:1px solid rgba(214,182,120,.55);pointer-events:none}
+#loot .loot-panel::before{left:7px;top:7px;border-right:0;border-bottom:0}
+#loot .loot-panel::after{right:7px;bottom:7px;border-left:0;border-top:0}
+.loot-head{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:13px 16px 11px;border-bottom:1px solid rgba(196,166,110,.20);flex:0 0 auto}
+.loot-head .loot-title{display:flex;flex-direction:column;gap:3px}
+#loot-name{font-size:15px;letter-spacing:.16em;color:#f2e7d2;font-weight:600}
+#loot-spec{font-size:10.5px;letter-spacing:.14em;color:#8d9aa6}
+#loot-x{width:26px;height:26px;line-height:22px;text-align:center;flex:0 0 auto;
+  font:inherit;font-size:16px;color:#b9c4cd;background:rgba(60,64,70,.55);
+  border:1px solid rgba(196,166,110,.30);border-radius:3px;cursor:pointer;pointer-events:auto}
+#loot-x:hover{color:#f2e7d2;background:rgba(96,80,52,.7)}
+.loot-body{flex:1 1 auto;display:flex;min-height:0}
+.loot-gridwrap{position:relative;flex:1 1 auto;display:flex;align-items:center;justify-content:center;
+  padding:18px;overflow:hidden;
+  background:
+    linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px) 0 0/100% 28px,
+    radial-gradient(ellipse at 50% 50%,rgba(120,104,72,.10),transparent 72%)}
+#loot-grid{display:grid;gap:6px;justify-content:center;
+  grid-template-columns:repeat(var(--cols,4),var(--cell,44px))}
+#loot-grid i{display:block;width:100%;aspect-ratio:1/1;border:1px solid rgba(190,196,204,.16);
+  border-radius:2px;background:linear-gradient(160deg,rgba(200,206,214,.055),rgba(150,158,168,.02));
+  box-shadow:inset 0 0 12px rgba(0,0,0,.35);transition:background .2s,border-color .2s}
+/* 搜索中：格子被扫过去（自上而下的扫描光带在 .loot-gridwrap::after） */
+#loot.searching .loot-gridwrap::after{content:'';position:absolute;left:0;right:0;height:80px;
+  background:linear-gradient(180deg,transparent,rgba(226,232,240,.10) 45%,rgba(226,232,240,.02));
+  animation:lootscan 1.5s linear infinite;pointer-events:none}
+@keyframes lootscan{from{top:-80px}to{top:100%}}
+#loot.searching #loot-grid i{animation:cellpulse 1.5s ease-in-out infinite}
+#loot.searching #loot-grid i:nth-child(odd){animation-delay:.18s}
+@keyframes cellpulse{0%,100%{background:rgba(200,206,214,.03)}50%{background:rgba(226,196,140,.13);
+  border-color:rgba(226,196,140,.26)}}
+/* 放大镜：不是原地转两圈，而是沿着格子在画面上来回"找东西" */
+#loot-mag{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;
+  opacity:0;pointer-events:none;transform-origin:50% 50%;filter:drop-shadow(0 4px 10px rgba(0,0,0,.55))}
+#loot-mag.on{opacity:1;animation:magsearch 2.2s ease-in-out infinite}
+#loot-mag.done{opacity:0;transition:opacity .22s}
+@keyframes magsearch{
+  0%{transform:translate(-58px,26px) rotate(-8deg)}
+  22%{transform:translate(-20px,-24px) rotate(5deg)}
+  46%{transform:translate(46px,-8px) rotate(-4deg)}
+  68%{transform:translate(22px,32px) rotate(7deg)}
+  88%{transform:translate(-34px,-6px) rotate(-3deg)}
+  100%{transform:translate(-58px,26px) rotate(-8deg)}}
+.mag-lens{position:absolute;left:0;top:0;width:44px;height:44px;border:2.5px solid rgba(232,238,244,.94);
+  border-radius:50%;overflow:hidden;
+  background:radial-gradient(circle at 36% 30%,rgba(232,240,248,.26),rgba(140,180,210,.07) 58%,transparent 72%);
+  box-shadow:0 0 14px rgba(150,196,228,.42),inset 0 0 8px rgba(255,255,255,.18)}
+.mag-lens::after{content:'';position:absolute;left:-60%;top:-60%;width:70%;height:70%;
+  background:linear-gradient(135deg,rgba(255,255,255,.55),transparent 70%);transform:rotate(-18deg)}
+.mag-handle{position:absolute;right:0;bottom:2px;width:5px;height:22px;border-radius:3px;
+  background:linear-gradient(180deg,rgba(232,238,244,.95),rgba(150,140,120,.85));
+  transform:rotate(-42deg);transform-origin:top center}
+#loot-result{position:absolute;left:50%;bottom:26px;transform:translate(-50%,6px);
+  padding:6px 14px;border:1px solid rgba(196,166,110,.30);border-radius:2px;
+  background:rgba(10,12,15,.86);font-size:11.5px;letter-spacing:.16em;color:#c9d2da;
+  opacity:0;transition:opacity .28s,transform .28s;white-space:nowrap}
+#loot-result.show{opacity:1;transform:translate(-50%,0)}
 #loot.searching #loot-result{opacity:0}
-#loot-note{margin-top:8px;font-size:10px;letter-spacing:.08em;color:#8aa6bd;text-align:center}
-#loot-prog{height:2px;margin-top:9px;background:rgba(160,190,215,.20);overflow:hidden}
-#loot-prog i{display:block;height:100%;width:0;background:#cfe6f8;transition:width .06s linear}
+.loot-side{flex:0 0 232px;display:flex;flex-direction:column;gap:12px;
+  padding:16px 15px;border-left:1px solid rgba(196,166,110,.18);background:rgba(9,11,14,.55)}
+.loot-zone{font-size:10px;letter-spacing:.18em;color:#8b959e;text-transform:uppercase}
+.loot-stats{display:flex;flex-direction:column;gap:9px}
+.loot-stats>div{display:flex;align-items:baseline;justify-content:space-between;
+  padding-bottom:8px;border-bottom:1px dashed rgba(196,166,110,.16)}
+.loot-stats b{font-size:14px;color:#f0e6d2;font-weight:600;letter-spacing:.04em}
+.loot-stats span{font-size:10px;letter-spacing:.16em;color:#79848d}
+.loot-tip{margin-top:auto;font-size:10px;line-height:1.7;letter-spacing:.08em;color:#79848d}
+.loot-tip b{color:#d8c39a;font-weight:600}
+#loot-note{flex:0 0 auto;padding:8px 16px 10px;border-top:1px solid rgba(196,166,110,.16);
+  font-size:10.5px;letter-spacing:.10em;color:#8d98a2}
+#loot-prog{flex:0 0 auto;height:2px;background:rgba(196,166,110,.16);overflow:hidden}
+#loot-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b08c4e,#ecdcb8);
+  transition:width .06s linear}
 #loot-prog[hidden]{display:none!important}
-body.touch #loot{bottom:246px;width:min(86vw,330px)}
+@media (max-width:640px){
+  #loot .loot-panel{width:94vw;height:78vh}
+  .loot-side{flex:0 0 118px;padding:12px 10px;gap:8px}
+  .loot-stats span{display:none}
+  #loot-grid{grid-template-columns:repeat(var(--cols,4),min(var(--cell,30px),74px));gap:4px}
+  #loot-mag{width:52px;height:52px;margin:-26px 0 0 -26px}
+  .mag-lens{width:36px;height:36px}
+  .mag-handle{height:17px}
+  .loot-tip{display:none}
+}
+/* 打开容器页时，手机摇杆与动作按钮全部让位 */
+body.looting #mobile,body.looting #joy,body.looting .m-buttons,body.looting #interact{display:none!important}
 body.touch #interact-bar{bottom:196px;width:150px}
 
 @media (max-width:640px){

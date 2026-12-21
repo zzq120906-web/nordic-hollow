@@ -258,7 +258,7 @@ export function texStoneWall() {
 
 /** 灰白抹灰墙（北欧农舍） */
 export function texPlaster() {
-  return build('plaster', 384, (u, v, p) => {
+  return build('plaster', 512, (u, v, p) => {
     const n = pfbm(u * 6, v * 6, 5, 8, 0.55);
     const fine = pfbm(u * 24, v * 24, 3, 32, 0.5);
     // 修补色块 + 抹刀纹：近看墙面有起伏，不是一张纯色板

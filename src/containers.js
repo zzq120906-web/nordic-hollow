@@ -289,6 +289,7 @@ const BUILDERS = {
 /* ---------------- 容器实例 ---------------- */
 const SPEED = 2.4;          // 开关动画速度（1/s）
 const SEARCH_TIME = 1.25;   // 搜索耗时
+const REFRESH_MS = 180000;  // 搜过的容器 3 分钟后重新可搜（玩家走远才刷）
 
 export class Container {
   constructor(mgr, spot) {
@@ -303,6 +304,7 @@ export class Container {
     this.search = 'UNSEARCHED';
     this.open = 'CLOSED';
     this.timer = 0;
+    this.searchedAt = 0;
     this.parts = [];
     this.primary = spot.primary ?? 0;
 
@@ -313,6 +315,13 @@ export class Container {
     const grp = new THREE.Group();
     grp.position.set(this.x, this.y, this.z);
     grp.rotation.y = this.yaw;
+    // 户外容器允许小幅歪斜（看上去像被人翻乱/半倒），室内一律直立
+    this.tilt = spot.tilt || null;
+    if (this.tilt) {
+      grp.rotation.x = this.tilt[0];
+      grp.rotation.z = this.tilt[1];
+      grp.position.y = this.y + 0.05;
+    }
     grp.name = 'container:' + this.id;
     this.group = grp;
 
@@ -409,6 +418,7 @@ export class Container {
         this.timer = 0;
         this.search = 'SEARCHED';
         this.open = 'OPEN';
+        this.searchedAt = Date.now();
         for (const p of this.activeParts()) { p.target = 1; p.searched = true; }
         this.mgr.dirty(this);
         if (this.mgr.onSearched) this.mgr.onSearched(this);
@@ -441,6 +451,7 @@ export class Container {
     if (!st) return;
     this.search = st.s || 'UNSEARCHED';
     this.open = st.o || 'CLOSED';
+    this.searchedAt = st.sa || 0;
     if (Array.isArray(st.p)) {
       for (let i = 0; i < this.parts.length; i++) {
         const ps = st.p[i];
@@ -459,7 +470,7 @@ export class Container {
   serialize() {
     return {
       t: this.type, z: this.zone, g: this.grid,
-      s: this.search, o: this.open, pr: this.primary,
+      s: this.search, o: this.open, pr: this.primary, sa: this.searchedAt,
       p: this.parts.map((p) => ({ o: p.t > 0.5 ? 1 : 0, s: p.searched ? 1 : 0 })),
       l: { items: this.loot.items, generated: this.loot.generated },
     };
@@ -602,6 +613,26 @@ export class ContainerManager {
     // 交互目标每帧算一次（30 个容器的开销很小）
     const t = this.pick(player, camera);
     if (t !== this.target) this.target = t;
+    // 容器刷新：搜过的箱子过一段时间会重新"装满"（本阶段内部仍为空，
+    // 但状态回到未搜索，可以再次搜）。玩家离得远才刷，避免当面跳变。
+    this._rt = (this._rt || 0) + dt;
+    if (this._rt > 1.0) {
+      this._rt = 0;
+      const now = Date.now();
+      let changed = false;
+      for (const c of this.list) {
+        if (c.search !== 'SEARCHED' || !c.searchedAt) continue;
+        if (now - c.searchedAt < REFRESH_MS) continue;
+        if (c === this.target) continue;
+        if (Math.hypot(c.x - px, c.z - pz) < 14) continue;
+        c.search = 'UNSEARCHED';
+        c.open = 'CLOSED';
+        c.searchedAt = 0;
+        for (const p of c.parts) { p.t = 0; p.target = 0; p.searched = false; c.applyPart(p); }
+        changed = true;
+      }
+      if (changed) this.save(true);
+    }
     if (this.saveTimer) {
       this.saveTimer = 0;
       this.save(true);

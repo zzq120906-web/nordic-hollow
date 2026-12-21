@@ -100,17 +100,35 @@
     <span class="ik">F</span><span id="interact-text">搜索</span>
   </div>
   <div id="interact-bar" hidden><i></i></div>
-  <!-- 容器页面：F 交互进入，页面里是一个放大镜搜索动画（当前阶段内部为空） -->
+  <!-- 容器页面：F 交互进入，整屏大界面（左格子 + 右信息），当前内部为空 -->
   <div id="loot" hidden>
-    <button id="loot-x" title="关闭 (X)">×</button>
-    <div class="loot-head"><span id="loot-name">容器</span><span id="loot-spec">2×2</span></div>
-    <div class="loot-stage">
-      <div id="loot-grid"></div>
-      <div id="loot-mag"><div class="mag-lens"></div><div class="mag-handle"></div></div>
-      <div id="loot-result">什么都没有</div>
+    <div class="loot-panel">
+      <div class="loot-head">
+        <div class="loot-title">
+          <span id="loot-name">容器</span>
+          <span id="loot-spec">容量 4 格</span>
+        </div>
+        <button id="loot-x" title="关闭 (X)">×</button>
+      </div>
+      <div class="loot-body">
+        <div class="loot-gridwrap">
+          <div id="loot-grid"></div>
+          <div id="loot-mag"><div class="mag-lens"></div><div class="mag-handle"></div></div>
+          <div id="loot-result">什么都没有</div>
+        </div>
+        <div class="loot-side">
+          <div class="loot-zone" id="loot-zone">区域</div>
+          <div class="loot-stats">
+            <div><b id="loot-cap">4</b><span>容量</span></div>
+            <div><b id="loot-found">0</b><span>已找到</span></div>
+            <div><b id="loot-state">未搜索</b><span>状态</span></div>
+          </div>
+          <div class="loot-tip">按 <b>F</b> 再搜一次<br>按 <b>X</b> 关闭</div>
+        </div>
+      </div>
+      <div id="loot-prog" hidden><i></i></div>
+      <div id="loot-note">搜索中…</div>
     </div>
-    <div id="loot-prog" hidden><i></i></div>
-    <div id="loot-note">搜索中…（按 X 关闭）</div>
   </div>
   <div id="perf-note"></div>
 </div>
@@ -130,8 +148,11 @@
       <button data-weather="fog">浓雾</button>
       <button data-weather="rain">小雨</button>
     </div>
-    <label class="s-check"><input type="checkbox" id="chk-auto-weather" checked /> 天气自动随机变化（40–190 秒一轮）</label>
-    <p class="s-note">勾上就是随机换天，取消勾选后天气固定在你上面点的那个。</p>
+    <label class="s-check"><input type="checkbox" id="chk-auto-weather" checked /> 天气自动随机变化</label>
+    <label>随机间隔 <b id="wdelay-val">90–420 秒</b></label>
+    <div class="s-range"><input type="range" id="rng-wdelay" min="60" max="600" step="10" value="420" /></div>
+    <p class="s-note">拖动可决定两次变天之间的最长等待（当前 <b id="wdelay-lbl">90–420 秒</b>）。
+      取消勾选后天气固定在你上面点的那个；按 T 键也能立刻换一种。</p>
   </div>
   <div class="s-group">
     <label>渲染方式</label>
@@ -155,7 +176,9 @@
   </div>
   <div class="s-group">
     <label>操作</label>
-    <p class="s-note">WASD / 方向键 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃与翻越<br />P 暂停 / 继续 · Q 循环天气 · E 循环画质 · R 回到出生点 · F1 统计<br />Esc 是浏览器保留键：会释放鼠标，之后按住左键拖动即可环视</p>
+    <p class="s-note">WASD / 方向键 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃与翻越<br />
+      Q 左探头 · E 右探头 · T 换天气 · G 循环画质 · M 纸质地图 · F 搜容器 · X 关容器页<br />
+      P 暂停 / 继续 · R 回到出生点 · Tab 本设置 · Esc 释放鼠标（按住左键拖动环视）</p>
   </div>
 </div>
 
@@ -176,7 +199,7 @@
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
     var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=33312163';
+    var APP = './src/app.min.js?v=d17cb5a7';
     var TOTAL_FALLBACK = 655316;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
@@ -240,7 +263,7 @@
     }, 3000);
   })();
 </script>
-<script type="module" src="./src/app.min.js?v=33312163"
+<script type="module" src="./src/app.min.js?v=d17cb5a7"
         onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>

@@ -33,6 +33,7 @@ export class World {
     this.q = quality;
     this.sky = sky;
     this.colliders = [];
+    this.ramps = [];               // 连续坡道（楼梯用）：可走，但不产生"墙"式推挤
     this.footprints = [];
     this.underground = [];       // 有顶的地下空间：走廊 / 主室
     this.wireSegs = [];          // 电线在 XZ 上的投影线段，用于树木避让
@@ -59,11 +60,11 @@ export class World {
     M.stone = triMaterial('stone', 0.30, { roughness: 1.0, color: 0xa39d92 });
     M.plinth = triMaterial('stone', 0.42, { roughness: 1.0, color: 0x6f6a61 });
     M.stoneBig = triMaterial('stone', 0.16, { roughness: 1.0 });
-    M.plaster = triMaterial('plaster', 0.34, { roughness: 0.95 });
+    M.plaster = triMaterial('plaster', 0.55, { roughness: 0.95 });
     // 檐底望板：带一点自发光，仰视时不至于纯黑
     M.soffit = new THREE.MeshStandardMaterial({
       color: 0x6b5a46, roughness: 0.96, metalness: 0.0,
-      emissive: new THREE.Color(0x3a2e22), emissiveIntensity: 1.25,
+      emissive: new THREE.Color(0x574634), emissiveIntensity: 1.5,
     });
     M.roofRust = triMaterial('roof', 0.42, { roughness: 0.85, metalness: 0.25 });
     M.roofTile = triMaterial('roof', 0.70, { roughness: 0.9, metalness: 0.15, color: 0x6d7076 });
@@ -161,6 +162,18 @@ export class World {
   /** 碰撞体（不可见） */
   collider(cx, cy, cz, hx, hy, hz, yaw = 0) {
     this.colliders.push({ cx, cz, yaw, hx, hz, minY: cy - hy, maxY: cy + hy, step: true });
+  }
+
+  /**
+   * 连续坡道：局部坐标 (lx0,lz0,y0) → (lx1,lz1,y1)，横向半宽 hw。
+   * 楼梯用坡道替代"一串 24cm 台阶"：人是平滑爬上去的，不会被台阶边缘卡住，
+   * 也不会出现"脚在台阶里、人却被墙推开"的穿模手感。
+   */
+  ramp(f, lx0, lz0, y0, lx1, lz1, y1, hw) {
+    this.ramps.push({
+      x0: f.wx(lx0, lz0), z0: f.wz(lx0, lz0), y0: f.wy(y0),
+      x1: f.wx(lx1, lz1), z1: f.wz(lx1, lz1), y1: f.wy(y1), hw,
+    });
   }
 
   /* -------- 木板墙（横向企口板 / 带破损与开口） -------- */
@@ -542,13 +555,13 @@ export class World {
     }
     this.box(f, M.roofTile, -1.2, 3.55, pz2 + 0.2, 3.4, 0.08, 2.1, { rx: 0.12, collide: false, sdf: false });
 
-    // 室内：隔墙、桌子、长凳
+    // 室内：隔墙、桌子、长凳（桌子挪到隔墙另一侧，原来正好堵在楼梯下面）
     this.masonryWall(f, 'z', -1.6, -D / 2, 0.8, 0.30, 2.9, 0.16, [{ u: 0.0, v: 1.1, w: 0.9, h: 2.1 }]);
-    this.box(f, M.floor, 2.6, 0.30 + 0.72, -1.0, 1.7, 0.08, 0.95, { sdfColor: 0x6a5a48 });
+    this.box(f, M.floor, -3.7, 0.30 + 0.72, 0.4, 1.7, 0.08, 0.95, { sdfColor: 0x6a5a48 });
     for (const [dx, dz] of [[-0.75, -0.4], [0.75, -0.4], [-0.75, 0.4], [0.75, 0.4]]) {
-      this.box(f, M.grey, 2.6 + dx, 0.30 + 0.36, -1.0 + dz, 0.08, 0.72, 0.08, { collide: false, sdf: false });
+      this.box(f, M.grey, -3.7 + dx, 0.30 + 0.36, 0.4 + dz, 0.08, 0.72, 0.08, { collide: false, sdf: false });
     }
-    this.box(f, M.grey, 2.6, 0.30 + 0.42, 0.9, 1.6, 0.08, 0.35, { collide: false, sdf: false });
+    this.box(f, M.grey, -3.7, 0.30 + 0.42, 2.35, 1.6, 0.08, 0.35, { collide: false, sdf: false });
     // 室内地面阴影用暗色地板已足够；加一盏油灯
     const lamp = new THREE.PointLight(0xffb066, 9.0, 15, 1.5);
     lamp.position.set(f.wx(1.4, 1.2), f.wy(2.4), f.wz(1.4, 1.2));
@@ -574,15 +587,18 @@ export class World {
       const bx = -W / 2 + 0.8 + i * ((W - 1.6) / 6);
       this.box(f, M.greyDark, bx, loftY - slabT / 2 - 0.09, 0, 0.14, 0.18, D - 0.4, { collide: false, sdf: false, color: 0x6f5c47 });
     }
-    // 楼梯：13 级，从 (2.85,-0.2) 往 -z 方向爬升到洞口
+    // 楼梯：13 级踏板（纯视觉）+ 一条连续坡道（实际行走面，不再卡脚）
     {
       const n = 13, rise = (loftY - 0.30) / n, run = (hole.z1 - hole.z0 + 0.5) / n;
       for (let i = 0; i < n; i++) {
         const y = 0.30 + rise * (i + 1);
         const z = hole.z1 - run * (i + 0.5);
         this.box(f, M.greyDark, (hole.x0 + hole.x1) / 2, y - 0.05, z, (hole.x1 - hole.x0) - 0.12, 0.09, run * 1.05,
-          { color: 0x7a6549 });
+          { color: 0x7a6549, collide: false });
       }
+      // 行走面：从楼梯口地面平滑爬到二楼楼板
+      this.ramp(f, (hole.x0 + hole.x1) / 2, hole.z1 + 0.15, 0.30,
+        (hole.x0 + hole.x1) / 2, hole.z0 - 0.10, loftY + 0.10, (hole.x1 - hole.x0) * 0.46);
       // 楼梯侧梁
       for (const sx of [hole.x0 + 0.05, hole.x1 - 0.05]) {
         this.box(f, M.greyDark, sx, 0.30 + 1.55, (hole.z0 + hole.z1) / 2, 0.08, 0.16, (hole.z1 - hole.z0) + 0.5,
@@ -993,6 +1009,7 @@ export class World {
     const fl = bi.floor;
     const px = BUNKER.x, pz = BUNKER.z, rot = BUNKER.rot;
     const f = new Frame(px, fl, pz, rot);
+    this.bunkerFrame = f;   // 调试/测试用：地堡局部坐标系
     const nat = (lx, lz) => terrainNatural(f.wx(lx, lz), f.wz(lx, lz)) - fl;   // 原始地面（局部）
     const W = M.concrete, WM = M.concreteDark;
 
@@ -1018,11 +1035,18 @@ export class World {
       }
       geo.computeVertexNormals();
       const dome = new THREE.Mesh(geo, M.rockBig);
-      dome.position.set(px, domeY - 1.15, pz);
+      dome.position.set(px, domeY - 1.55, pz);
       dome.rotation.y = Math.atan2(Math.cos(rot), -Math.sin(rot));
       dome.castShadow = true; dome.receiveShadow = true;
       this.root.add(dome);
       this.sdf.addSphere(px, domeY - 0.2, pz, 6.2, 0x4a4a40);
+      // 封土堆也要有实体：以前只有一张"看得见、穿得过"的球形壳
+      const ring = [
+        { y: 0.55, r: 5.9 }, { y: 1.75, r: 5.3 }, { y: 2.75, r: 4.3 }, { y: 3.55, r: 2.9 },
+      ];
+      for (const g of ring) {
+        this.collider(px, domeY - 1.55 + g.y, pz, g.r * 0.72, 0.62, g.r * 0.72, 0);
+      }
     }
 
     // ---------- 基坑衬墙：顶面按墙外原始地面定高，返回局部墙顶 ----------
@@ -1102,7 +1126,7 @@ export class World {
     const romTopL = Math.max(2.35, Math.min(2.85, minNat(R.x0, R.x1, R.z0, R.z1) - 0.5));
 
     const wall = (lx, lz, sx, sz, top) => {
-      const yb = -0.9, yt = top + 0.35;
+      const yb = -2.6, yt = top + 0.35;
       this.box(f, W, lx, (yb + yt) / 2, lz, sx, yt - yb, sz, { sdfColor: 0x63645e });
     };
     // 走廊
@@ -1111,7 +1135,16 @@ export class World {
     this.box(f, W, (C.x0 + C.x1) / 2, corTopL + 0.55, (C.z0 + C.z1) / 2 + 0.15, C.x1 - C.x0 + 1.4, 0.4, C.z1 - C.z0 + 0.6, { sdfColor: 0x5b5c56 });
     this.vis(f, M.floor, (C.x0 + C.x1) / 2, 0.02, (C.z0 + C.z1) / 2 + 0.15, C.x1 - C.x0, 0.06, C.z1 - C.z0 + 0.3);
     // 主室
-    wall((R.x0 + R.x1) / 2, R.z0 - 0.25, R.x1 - R.x0 + 1.0, 0.5, romTopL);
+    // 南墙（原 R.z0 一侧）：中间留 1.5 m 门洞通往下一层（下层地堡）
+    {
+      const wz = R.z0 - 0.25, lt = 2.05;
+      const leftW = (0.10 - (R.x0 - 0.5));
+      const rightW = ((R.x1 + 0.5) - 1.60);
+      wall((R.x0 - 0.5 + 0.10) / 2, wz, leftW, 0.5, romTopL);
+      wall((1.60 + R.x1 + 0.5) / 2, wz, rightW, 0.5, romTopL);
+      // 门洞上方过梁
+      this.box(f, W, 0.85, (lt + romTopL + 0.35) / 2, wz, 1.5, Math.max(0.2, romTopL + 0.35 - lt), 0.5, { sdfColor: 0x5d5e58 });
+    }
     wall((R.x0 + R.x1) / 2, R.z1 + 0.25, R.x1 - R.x0 + 1.0, 0.5, romTopL);
     wall(R.x0 - 0.25, (R.z0 + R.z1) / 2, 0.5, R.z1 - R.z0 + 0.5, romTopL);
     wall(R.x1 + 0.25, (R.z0 + R.z1) / 2, 0.5, R.z1 - R.z0 + 0.5, romTopL);
@@ -1169,13 +1202,13 @@ export class World {
       }));
       m.position.set(f.wx(lx, lz), f.wy(y), f.wz(lx, lz));
       this.root.add(m);
-      const L = new THREE.PointLight(color, 110.0, 16.0, 1.8);
+      const L = new THREE.PointLight(color, 74.0, 17.0, 1.6);
       L.position.copy(m.position);
       this.root.add(L);
       return L;
     };
-    bulb(0.3, 4.4, corTopL, 0xffc074);
-    this.tombLamp = bulb(-0.2, -4.6, romTopL, 0xffb765);
+    bulb(0.3, 4.4, corTopL, 0xffd6ab);
+    this.tombLamp = bulb(-0.2, -4.6, romTopL, 0xffd9b6);
 
     // ---------- 基坑杂物 ----------
     for (let i = 0; i < 4; i++) {
@@ -1187,7 +1220,7 @@ export class World {
       this.box(f, M.hay, -2.9, 0.18 + i * 0.22, 10.4 + i * 0.55, 0.95, 0.22, 0.42,
         { ry: 0.06 * i, collide: false, sdf: false, color: 0xb3a276 });
     }
-    this.crate(f, -2.6, 0.02, 13.6, 0.85, 0.35);
+    this.crate(f, -2.6, Math.max(0.02, nat(-2.6, 13.6)) + 0.02, 13.6, 0.85, 0.35);
     this.barrel(f.wx(-2.4, 8.0), f.wz(-2.4, 8.0));
     this.box(f, M.rust, 1.9, 0.55, 12.2, 0.9, 1.1, 0.09, { ry: 0.5, collide: false, sdf: false });
 
@@ -1239,6 +1272,97 @@ export class World {
       floor: fl, ceil: fl + romTopL,
     });
 
+    /* ---------- 下层延伸：设备间（主室南侧再下一层） ----------
+       原来主室尽头就是一堵墙，坑道没有任何纵深。这里接一段下行楼梯，
+       到底是一间发电机房 + 一条短支廊，玩家能感觉到"地下设施"的规模。 */
+    {
+      const L = { x0: -2.4, x1: 2.2, z0: -14.8, z1: -8.4 };
+      const downY = -1.38, ceilL = 0.55;
+      const LW = M.concrete, LWM = M.concreteDark;
+      const boxL = (lx, ly, lz, sx, sy, sz, o = {}) => this.box(f, o.mat || LW, lx, ly, lz, sx, sy, sz,
+        { sdfColor: o.sdfColor ?? 0x60615b, ...o });
+
+      // 地坪
+      this.vis(f, M.floor, (L.x0 + L.x1) / 2, downY + 0.015, (L.z0 + L.z1) / 2, L.x1 - L.x0, 0.05, L.z1 - L.z0);
+
+      // 天花分两段：主房间是低顶（0.55），楼梯井是高顶（到主室顶），
+      // 中间用一块竖板封住，避免从下往上看穿到天空。
+      const zB = -10.6;                       // 楼梯井与主房间的分界
+      boxL((L.x0 + L.x1) / 2, ceilL + 0.22, (L.z0 + zB) / 2, L.x1 - L.x0 + 1.1, 0.44, Math.abs(zB - L.z0) + 0.4,
+        { sdfColor: 0x53544e });
+      boxL((L.x0 + L.x1) / 2, romTopL + 0.62, (zB + L.z1) / 2, L.x1 - L.x0 + 1.1, 0.5, Math.abs(L.z1 - zB) + 0.4,
+        { sdfColor: 0x53544e });
+      boxL((L.x0 + L.x1) / 2, (ceilL + 0.44 + romTopL + 0.37) / 2, zB, L.x1 - L.x0 + 1.1,
+        Math.max(0.2, romTopL + 0.37 - ceilL - 0.44), 0.18, { sdfColor: 0x55564f });
+
+      // 四面墙（北面留楼梯口）
+      const wy0 = -3.4, wy1 = ceilL + 0.45;
+      const WW = (lx, lz, sx, sz) => this.box(f, LW, lx, (wy0 + wy1) / 2, lz, sx, wy1 - wy0, sz, { sdfColor: 0x62635d });
+      WW((L.x0 + L.x1) / 2, L.z0 - 0.25, L.x1 - L.x0 + 1.0, 0.5);
+      WW(L.x0 - 0.25, (L.z0 + L.z1) / 2, 0.5, L.z1 - L.z0 + 0.6);
+      WW(L.x1 + 0.25, (L.z0 + L.z1) / 2, 0.5, L.z1 - L.z0 + 0.6);
+      // 北墙：楼梯口两侧各一段（开口和主室南墙门洞完全对齐 x 0.10~1.60）
+      WW((-2.9 + 0.10) / 2, L.z1 + 0.25, 3.0, 0.5);
+      WW((1.60 + 2.7) / 2, L.z1 + 0.25, 1.1, 0.5);
+
+      // 下行楼梯：踏板（视觉）+ 坡道（行走）
+      {
+        const n = 8, y0 = -0.02, y1 = downY + 0.02, zA = -8.45;
+        for (let i = 0; i < n; i++) {
+          const t = (i + 1) / n;
+          const y = y0 + (y1 - y0) * t;
+          const z = zA + (zB - zA) * (i + 0.5) / n;
+          this.box(f, LWM, 0.85, y - 0.05, z, 1.42, 0.09, Math.abs(zB - zA) / n * 1.05,
+            { collide: false, sdf: false, color: 0x6d6e67 });
+        }
+        this.ramp(f, 0.85, zA, y0, 0.85, zB, y1, 0.70);
+        // 楼梯井两侧的墙（从下一直砌到主室顶，防止侧面看穿）
+        for (const sx of [-0.78, 0.78]) {
+          this.box(f, LW, 0.85 + sx, (wy0 + romTopL + 0.4) / 2, (zA + zB) / 2, 0.14,
+            romTopL + 0.4 - wy0, Math.abs(zB - zA) + 0.4, { sdfColor: 0x5f605a });
+        }
+      }
+
+      // 设备：发电机组 + 配电柜 + 管线 + 料箱（全部摆在楼梯井以外的深处）
+      boxL(-1.0, downY + 0.52, -13.0, 1.7, 1.04, 1.0, { mat: M.rust });
+      this.box(f, M.rust, -1.0, downY + 1.08, -13.0, 1.5, 0.1, 0.86, { collide: false, sdf: false });
+      this.box(f, M.dark, -1.55, downY + 0.72, -12.55, 0.34, 0.34, 0.3, { collide: false, sdf: false });
+      for (let i = 0; i < 4; i++) {
+        this.box(f, M.rust, -1.0, downY + 0.2 + i * 0.06, -13.65 + i * 0.02, 1.6, 0.05, 0.6, { collide: false, sdf: false });
+      }
+      boxL(1.55, downY + 0.85, -12.1, 0.62, 1.7, 0.5, { mat: LWM, sdfColor: 0x55564f });
+      for (let i = 0; i < 3; i++) this.box(f, M.rust, 1.24, downY + 0.4 + i * 0.5, -12.1, 0.03, 0.3, 0.34, { collide: false, sdf: false });
+      // 顶板管线
+      for (let i = 0; i < 3; i++) {
+        this.box(f, M.rust, -1.6 + i * 1.5, ceilL - 0.08, (L.z0 + zB) / 2, 0.1, 0.1, Math.abs(zB - L.z0) - 0.8,
+          { collide: false, sdf: false });
+      }
+      // 木箱与油桶（都带碰撞）
+      this.crate(f, -1.55, downY + 0.02, -11.5, 0.82, 0.3);
+      this.crate(f, -0.62, downY + 0.02, -11.35, 0.7, -0.5);
+      // 油桶（直接摆位，不能用地面吸附版本：这里是地下）
+      {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.86, 12, 1, false), M.rust);
+        b.position.set(f.wx(1.35, -13.6), fl + downY + 0.45, f.wz(1.35, -13.6));
+        b.castShadow = true; b.receiveShadow = true;
+        this.root.add(b);
+        this.collider(b.position.x, b.position.y, b.position.z, 0.3, 0.43, 0.3, 0);
+      }
+      // 一盏工作灯
+      {
+        const L3 = new THREE.PointLight(0xffdcc2, 17.0, 13.0, 1.7);
+        L3.position.set(f.wx(-0.2, -12.2), fl + 0.34, f.wz(-0.2, -12.2));
+        this.root.add(L3);
+        this.vis(f, M.dark, -0.2, ceilL - 0.06, -12.2, 0.02, 0.16, 0.02);
+      }
+      // 登记为有顶地下空间
+      this.underground.push({
+        cx: f.wx((L.x0 + L.x1) / 2, (L.z0 + L.z1) / 2), cz: f.wz((L.x0 + L.x1) / 2, (L.z0 + L.z1) / 2),
+        yaw: rot, hx: (L.x1 - L.x0) / 2 + 0.3, hz: (L.z1 - L.z0) / 2 + 0.2,
+        floor: fl + downY, ceil: fl + ceilL,
+      });
+    }
+
     return f;
   }
 
@@ -1251,19 +1375,20 @@ export class World {
      D 地下设备间（复用现有地堡主室） / E 道路与自然边缘过渡
      ===================================================================== */
 
-  /** 登记一个容器点位（y 由地形自动给出） */
-  addContainer(type, x, z, yaw, zone) {
+  /** 登记一个容器点位（y 由地形自动给出）。tilt=[rx,rz] 只给户外用：
+      室内一律直立（用户明确要求屋里绝不能歪） */
+  addContainer(type, x, z, yaw, zone, tilt) {
     this.containerSpots.push({
       id: zone + '-' + type + '-' + (this.containerSpots.length + 1),
-      type, x, z, yaw, zone, y: terrainHeight(x, z) + 0.01,
+      type, x, z, yaw, zone, tilt: tilt || null, y: terrainHeight(x, z) + 0.01,
     });
   }
 
-  /** 指定标高的容器（放在桌面 / 地下室内） */
+  /** 指定标高的容器（放在桌面 / 地下室内）——室内不做倾斜 */
   addContainerAt(type, x, z, y, yaw, zone) {
     this.containerSpots.push({
       id: zone + '-' + type + '-' + (this.containerSpots.length + 1),
-      type, x, z, yaw, zone, y,
+      type, x, z, yaw, zone, tilt: null, y,
     });
   }
 
@@ -1356,10 +1481,14 @@ export class World {
     this.box(f, M.frameWood, doorU, dTop + 0.06, -D / 2, dw + 0.24, 0.12, 0.36, { collide: false, color: 0x6c5f4f });
     if (o.door !== false) {
       const dl = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.10, dh - 0.10, 0.05), M.greyDark);
-      dl.position.set(f.wx(doorU - dw * 0.55, -D / 2 + 0.20), f.wy(plinth + dh / 2), f.wz(doorU - dw * 0.55, -D / 2 + 0.20));
+      const dlx = doorU - dw * 0.55, dlz = -D / 2 + 0.20;
+      dl.position.set(f.wx(dlx, dlz), f.wy(plinth + dh / 2), f.wz(dlx, dlz));
       dl.rotation.y = rot + 1.28;
       dl.castShadow = true; dl.receiveShadow = true;
       this.root.add(dl);
+      // 门扇也是实体：以前只有一块薄板，人走过去直接穿过去
+      this.collider(f.wx(dlx, dlz), f.wy(plinth + dh / 2), f.wz(dlx, dlz),
+        (dw - 0.10) / 2, (dh - 0.10) / 2, 0.07, rot + 1.28);
     }
     // 门槛石
     this.box(f, M.plinth, doorU, plinth + 0.03, -D / 2 + 0.06, dw + 0.2, 0.10, 0.5, { color: 0x7d766b });
@@ -1605,9 +1734,9 @@ export class World {
     }
 
     // 营地物资（避开帐篷的碰撞体，全部留出可站立空间）
-    this.addContainer('backpack', 35.1, -50.8, 2.6, 'B-camp');
+    this.addContainer('backpack', 35.1, -50.8, 2.6, 'B-camp', [0.07, -0.10]);
     this.addContainer('backpack', 30.9, -53.3, -0.8, 'B-camp');
-    this.addContainer('drawers', 37.3, -55.5, -1.2, 'B-camp');
+    this.addContainer('drawers', 37.3, -55.5, -1.2, 'B-camp', [-0.05, 0.06]);
   }
 
   /** C 区：工业废弃区（混凝土台基 + 钢架车间 + 设备/管道/木箱） */
@@ -1725,7 +1854,7 @@ export class World {
     this.addContainer('locker', f.wx(4.9, -2.4), f.wz(4.9, -2.4), rot + Math.PI, 'C-industry');
     this.addContainer('filecab', f.wx(-4.0, -2.5), f.wz(-4.0, -2.5), rot, 'C-industry');
     this.addContainer('bigcrate', f.wx(0.2, 1.8), f.wz(0.2, 1.8), rot + 0.5, 'C-industry');
-    this.addContainer('bigcrate', f.wx(-1.6, 2.4), f.wz(-1.6, 2.4), rot - 0.3, 'C-industry');
+    this.addContainer('bigcrate', f.wx(-1.6, 2.4), f.wz(-1.6, 2.4), rot - 0.3, 'C-industry', [0.045, -0.055]);
     this.addContainer('crate', f.wx(-3.2, 0.6), f.wz(-3.2, 0.6), rot + 1.2, 'C-industry');
     this.addContainer('backpack', f.wx(-4.2, 0.2), f.wz(-4.2, 0.2), rot - 1.0, 'C-industry');
 
@@ -1829,13 +1958,13 @@ export class World {
     this.buildRoadProps();
 
     // 原有建筑附近补几件容器（让主村也有搜刮点）
-    this.addContainer('crate', -16.6, -9.4, 0.7, 'core');
-    this.addContainer('crate', -17.6, -10.2, 2.3, 'core');
+    this.addContainer('crate', -16.6, -9.4, 0.7, 'core', [0.06, 0.05]);
+    this.addContainer('crate', -17.6, -10.2, 2.3, 'core', [-0.08, 0.04]);
     this.addContainer('toolbox', 19.4, 6.2, -0.5, 'core');
     this.addContainer('drawers', 14.6, 10.4, 1.9, 'core');
     this.addContainer('wardrobe', 15.2, 6.6, 2.6, 'core');
     this.addContainer('filecab', 3.0, -28.4, 0.8, 'core');
-    this.addContainer('backpack', 2.6, -26.0, -0.9, 'core');
+    this.addContainer('backpack', 2.6, -26.0, -0.9, 'core', [0.09, 0.03]);
     return this;
   }
 
@@ -2067,6 +2196,18 @@ export class World {
   groundHeight(x, z, feetY) {
     const room = this.roomAt(x, z, feetY);
     let h = room ? room.floor : terrainHeight(x, z);
+    // 坡道（楼梯）：沿坡线插值，只允许"向上踩得到"的高度
+    for (const r of this.ramps) {
+      const dx = r.x1 - r.x0, dz = r.z1 - r.z0;
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 1e-4) continue;
+      const t = ((x - r.x0) * dx + (z - r.z0) * dz) / len2;
+      if (t < -0.03 || t > 1.03) continue;
+      const px = r.x0 + dx * t, pz = r.z0 + dz * t;
+      if (Math.hypot(x - px, z - pz) > r.hw) continue;
+      const hh = r.y0 + (r.y1 - r.y0) * Math.max(0, Math.min(1, t));
+      if (hh > h && hh <= feetY + 0.62) h = hh;
+    }
     for (const c of this.colliders) {
       if (!c.step) continue;
       if (c.maxY <= h) continue;

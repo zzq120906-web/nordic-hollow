@@ -220,7 +220,7 @@ export class PostFX {
         tSrc: { value: null }, tBloom: { value: null }, tBloom2: { value: null },
         tAO: { value: null }, uAO: { value: 1.0 }, uAODebug: { value: 0.0 }, uAOTexel: { value: new THREE.Vector2(1, 1) },
         uExposure: { value: 1.0 }, uBloom: { value: 0.30 }, uVignette: { value: 0.28 },
-        uGrain: { value: 0.005 }, uTime: { value: 0 }, uSat: { value: 1.02 },
+        uGrain: { value: 0.0022 }, uTime: { value: 0 }, uSat: { value: 1.02 },
         uUnder: { value: 0.0 }, uUnderColor: { value: new THREE.Color(0.045, 0.135, 0.125) },
         uRes: { value: new THREE.Vector2(1, 1) },
         uSunView: { value: new THREE.Vector3(0, 0, -1) },
@@ -254,13 +254,25 @@ export class PostFX {
 
         void main(){
           vec2 uv = vUv;
-          // 轻微色差（克制）
+          vec2 px = 1.0 / max(uRes, vec2(1.0));
+          // 极轻微色差（几乎看不见，只给边缘一点镜头味）
           vec2 dir = uv - 0.5;
-          float ca = 0.0006 * dot(dir, dir);
+          float ca = 0.00022 * dot(dir, dir);
           vec3 col;
           col.r = texture2D(tSrc, uv - dir * ca).r;
           col.g = texture2D(tSrc, uv).g;
           col.b = texture2D(tSrc, uv + dir * ca).b;
+
+          // 锐化（反遮罩）：TAA 会吃掉远处细节，这里补回边缘对比，
+          // 远处山脊/树线/屋檐不再糊成一片。只在当前帧上做，不放大噪点
+          {
+            vec3 n = texture2D(tSrc, uv + vec2(0.0, px.y)).rgb
+                   + texture2D(tSrc, uv - vec2(0.0, px.y)).rgb
+                   + texture2D(tSrc, uv + vec2(px.x, 0.0)).rgb
+                   + texture2D(tSrc, uv - vec2(px.x, 0.0)).rgb;
+            vec3 lo = n * 0.25;
+            col += (col - lo) * 0.50;
+          }
 
           // 环境光遮蔽（半分辨率上采样）
           vec2 ao1 = vec2(1.5, 0.5) * uAOTexel, ao2 = vec2(-1.5, 0.5) * uAOTexel;
@@ -370,7 +382,7 @@ export class PostFX {
       taa.tHist.value = this.accum[this.accumIdx].texture;
       taa.tDepth.value = this.sceneRT.depthTexture;
       taa.uTexel.value.set(1 / this.width, 1 / this.height);
-      taa.uBlend.value = params.under > 0.4 ? 0.55 : (this.hasPrev ? 0.86 : 0.0);
+      taa.uBlend.value = params.under > 0.4 ? 0.50 : (this.hasPrev ? 0.78 : 0.0);
       this.blit(this.taaMat, this.accum[1 - this.accumIdx]);
       src = this.accum[1 - this.accumIdx].texture;
       this.accumIdx = 1 - this.accumIdx;
@@ -430,7 +442,7 @@ export class PostFX {
     u.uExposure.value = params.exposure ?? 1.0;
     u.uBloom.value = params.bloom ?? 0.24;
     u.uVignette.value = params.vignette ?? 0.28;
-    u.uGrain.value = params.grain ?? 0.005;
+    u.uGrain.value = params.grain ?? 0.0022;
     u.uUnder.value = params.under ?? 0.0;
     if (params.sunDir) {
       u.uSunView.value.copy(params.sunDir).transformDirection(camera.matrixWorldInverse).normalize();
@@ -448,3 +460,4 @@ export class PostFX {
     this.frame++;
   }
 }
+

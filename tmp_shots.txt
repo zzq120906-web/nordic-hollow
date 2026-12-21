@@ -1,0 +1,4 @@
+shot c1_pond
+shot c1_house
+shot c1_crates
+shot c1_eave

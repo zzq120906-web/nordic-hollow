@@ -374,7 +374,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         float terrainY = mix(-8.0, 24.0, hnorm);
         float depth = uWaterY - terrainY;
         // 只有真正积水（深于 12cm）才出水，低洼湿地不会糊成一层灰膜
-        if (depth <= 0.12) discard;
+        if (depth <= 0.015) discard;
         // 地堡基坑/坡道：挖到水面以下但坑底是干的（轻量档也必须排除）
         if (uPitB.w > 0.5) {
           vec2 dqp = vWPos.xz - uPitA.xy;
@@ -397,7 +397,9 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
           skyL = mix(skyL, vec3(skLumL), 0.30) * vec3(0.58, 0.67, 0.82);
           vec3 bodyL = mix(vec3(0.042, 0.060, 0.068), skyL * 0.42, 0.38);
           vec3 colL = mix(bodyL, skyL * 0.90, clamp(Fl * 0.92, 0.0, 0.70));
-          float aL = smoothstep(0.10, 0.85, depth + 0.22 * (sin(vWPos.x * 0.7 + vWPos.z * 0.9) * 0.5));
+          float bandL = 1.0 - smoothstep(0.02, 0.20, depth);
+          colL = mix(colL, vec3(0.60, 0.64, 0.66), bandL * 0.45);
+          float aL = smoothstep(0.015, 0.55, depth + 0.16 * (sin(vWPos.x * 0.7 + vWPos.z * 0.9) * 0.5));
           gl_FragColor = vec4(colL, aL * uOpacity);
           return;
         }
@@ -425,6 +427,16 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
           float nC = tn_fbm(vWPos.xz * 4.3 + 17.0);
           float nD = tn_fbm(vWPos.xz * 4.3 + 53.0);
           N = normalize(N + vec3((nA - 0.5) * 0.42 + (nC - 0.5) * 0.30, 0.0, (nB - 0.5) * 0.42 + (nD - 0.5) * 0.30) * kd);
+        }
+        // 会动的水纹：两段不同速度的噪声法线，近处能看出水面在流动，
+        // 也把"一整块平板"的假感打散（远处淡出，避免闪烁）
+        {
+          float nearK = 1.0 - smoothstep(8.0, 46.0, dist);
+          float w1 = tn_fbm(vWPos.xz * 1.55 + vec2(uTime * 0.11, uTime * 0.075));
+          float w2 = tn_fbm(vWPos.xz * 4.60 - vec2(uTime * 0.19, uTime * 0.145));
+          float w3 = tn_fbm(vWPos.xz * 1.55 + vec2(37.0, -uTime * 0.10));
+          float w4 = tn_fbm(vWPos.xz * 4.60 + vec2(-uTime * 0.17, 51.0));
+          N = normalize(N + vec3((w1 - 0.5) * 0.62 + (w2 - 0.5) * 0.34, 0.0, (w3 - 0.5) * 0.62 + (w4 - 0.5) * 0.34) * nearK);
         }
 
         float ndv = max(dot(N, V), 0.0);
@@ -461,7 +473,7 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
           float vert = 1.0 - smoothstep(0.28, 0.72, abs(n2.y));
           reflCol = mix(reflCol, skyDim, vert * 0.52);
           // 粗糙水面：混一点天空，打散硬接缝
-          reflCol = mix(reflCol, skyDim, 0.28);
+          reflCol = mix(reflCol, skyDim, 0.16);
           float f = 1.0 - exp(-pow(uFogDensity * th * 1.35, 2.0));
           reflCol = mix(reflCol, uFogColor * 0.72, clamp(f * 0.40, 0.0, 0.26));
           // 掠射角下远处命中/未命中的边界会沿体素格切出一条硬线：按命中距离软过渡到天空
@@ -480,8 +492,8 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         // 去饱和 + 亮度上限 + 底色回拉，把这种块面压成均匀的水面
         {
           float rl2 = dot(reflCol, vec3(0.299, 0.587, 0.114));
-          reflCol = mix(vec3(rl2), reflCol, 0.92);
-          reflCol = reflCol / (1.0 + max(reflCol - 0.44, 0.0) * 0.55);
+          reflCol = mix(vec3(rl2), reflCol, 0.55);
+          reflCol = reflCol / (1.0 + max(reflCol - 0.50, 0.0) * 0.32);
         }
         reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.03);
 
@@ -514,7 +526,8 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
 
         // 太阳镜面高光（收窄能量 + 远处软化，避免白色噪点）
         float specSoft = 1.0 - smoothstep(18.0, 75.0, dist);
-        vec3 sunSpec = uSunColor * pow(max(dot(refl, uSunDir), 0.0), 1500.0) * 0.55
+        float sd = max(dot(refl, uSunDir), 0.0);
+        vec3 sunSpec = uSunColor * (pow(sd, 1500.0) * 0.55 + pow(sd, 220.0) * 0.075)
           * clamp(uSunIntensity, 0.0, 3.0) * specSoft;
         // 浅水反射弱化：岸边水浅、直接看得到泥底，镜面感本来就弱
         float shallowK = 0.42 + 0.58 * smoothstep(0.02, 0.62, depth);
@@ -522,6 +535,15 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         vec3 col = mix(waterCol, reflCol, clamp(F * 1.3, 0.0, 0.93)) + sunSpec * F * 0.9;
         // 始终保留一点水体本色，掠射角的天空反射不会切成一条亮带
         col = mix(col, waterCol, 0.10);
+
+        // 岸边浪花：水陆交界处一圈会动的细白沫，水面不再像一块悬空的玻璃板
+        {
+          float fN = tn_fbm(vWPos.xz * 3.4 + vec2(uTime * 0.06, -uTime * 0.045));
+          float fN2 = tn_fbm(vWPos.xz * 11.0 - vec2(uTime * 0.12, uTime * 0.08));
+          float band = 1.0 - smoothstep(0.015, 0.16 + 0.06 * sin(uTime * 0.6), depN);
+          float foam = band * (0.35 + 0.65 * smoothstep(0.35, 0.85, fN * 0.65 + fN2 * 0.45));
+          col = mix(col, vec3(0.62, 0.66, 0.68), clamp(foam, 0.0, 1.0) * 0.55);
+        }
 
         // 浅滩：靠近岸线时把水色混向"湿泥"，让水陆交界是一条渐变的湿痕
         float shallow = 1.0 - smoothstep(0.0, 0.85, depN);
@@ -537,7 +559,7 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
 
         // 水深不足就完全不出水面：低洼旱地不再被水面平面覆盖。
         // 淡入区间拉长，让水/岸的交界是一条湿痕而不是硬切的分界线
-        float alpha = smoothstep(0.10, 1.15, depN + 0.26 * (tn_fbm(vWPos.xz * 1.3) - 0.5)) * (0.92 + 0.08 * smoothstep(0.4, 1.6, depth));
+        float alpha = smoothstep(0.015, 0.72, depN + 0.18 * (tn_fbm(vWPos.xz * 1.3) - 0.5)) * (0.90 + 0.10 * smoothstep(0.4, 1.6, depth));
         // 水域遮罩：河道 + 水池（形状由地形深度自然决定，不再用圆弧硬切）
         float jitter = 1.5 * (tn_fbm(vWPos.xz * 0.33) - 0.5);
         float mK = 0.0;
@@ -562,6 +584,10 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
   });
   return mat;
 }
+
+
+
+
 
 
 
