@@ -174,6 +174,7 @@ export class World {
     // 每段 2.0~2.6m，段内板条连续，接缝落在世界坐标上不可见
     const n = Math.max(1, Math.round((to - from) / 2.3));
     const step = (to - from) / n;
+    const holes = [];   // 视觉上整段消失的破口：碰撞与 SDF 必须一起挖掉，否则洞里是"空气墙"
     for (let i = 0; i < n; i++) {
       const u0 = from + i * step, u1 = u0 + step, uc = (u0 + u1) / 2;
       // 竖直方向的实体段（扣除门窗开口）
@@ -191,7 +192,10 @@ export class World {
         segs = next;
       }
       // 破损：整段缺失 / 顶边参差 / 中部破洞
-      if (rng() < brk * 0.55) continue;
+      if (rng() < brk * 0.55) {
+        if (u1 - u0 >= 1.05) holes.push([u0, u1]);
+        continue;
+      }
       segs = segs.map(([s0, s1]) => {
         let top = s1;
         if (!o.flatTop && top > base + height - 0.05 && rng() < brk * 3.2) top = s0 + (top - s0) * (0.45 + rng() * 0.5);
@@ -230,7 +234,18 @@ export class World {
       }
       if (cursor < to) segs.push([cursor, to]);
     }
-    for (const [a, b] of segs) {
+    // 把破损缺口从碰撞段里挖掉（长度 ≥1.05 m 的缺口就是能钻过去的洞）
+    let colSegs = segs;
+    for (const [ha, hb] of holes) {
+      const out = [];
+      for (const [a, b] of colSegs) {
+        if (hb <= a || ha >= b) { out.push([a, b]); continue; }
+        if (ha > a) out.push([a, ha]);
+        if (hb < b) out.push([hb, b]);
+      }
+      colSegs = out;
+    }
+    for (const [a, b] of colSegs) {
       const cu = (a + b) / 2, w = b - a;
       if (axis === 'x') {
         this.collider(f.wx(cu, line), f.wy(base + height / 2), f.wz(cu, line), w / 2, height / 2, thick / 2, f.rot);

@@ -1,0 +1,22 @@
+CONTAINERS 35 {"crate":7,"wardrobe":3,"drawers":4,"filecab":4,"backpack":6,"toolbox":5,"locker":3,"bigcrate":3}
+ZONES {"A-village":9,"B-camp":5,"C-industry":9,"D-bunker":5,"core":7}
+PICK A-village-crate-1 B-camp-crate-10 C-industry-toolbox-15 D-bunker-locker-24 core-crate-29 core-toolbox-31 core-drawers-32 core-wardrobe-33 core-filecab-34 core-backpack-35
+CASE A-village-crate-1 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [1] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+CASE B-camp-crate-10 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [1] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+CASE C-industry-toolbox-15 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [1] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+CASE D-bunker-locker-24 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [1,1] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+CASE core-crate-29 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [1] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+CASE core-toolbox-31 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [1] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+CASE core-drawers-32 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [1,0,0] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+CASE core-wardrobe-33 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [1,1] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+CASE core-filecab-34 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [0,1,0,0] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+CASE core-backpack-35 | tgt true | search UNSEARCHED -> SEARCHING -> SEARCHED | open OPEN | parts [1] | close SEARCHED/CLOSED | reopen SEARCHED/OPEN | loot 0
+WALL_BLOCK target= null
+PERSIST A-village-crate-1 SEARCHED/OPEN -> closed SEARCHED/CLOSED -> reload SEARCHED/CLOSED
+PERF fps 60.0 calls 251 tris 1470212
+shot c_open
+shot c_wardrobe
+shot c_drawers
+shot c_bench
+shot c_locker
+ERRS none

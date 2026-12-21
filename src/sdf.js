@@ -467,18 +467,18 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         vec3 bedCol = mix(bedMud, bedRock, bedMix) * (0.55 + 0.75 * max(uSunDir.y, 0.0));
         // 水体吸收：红光吸收最强，深处偏青蓝
         vec3 absorb = exp(-vec3(0.55, 0.20, 0.14) * depth * 1.15);
-        vec3 deepC = vec3(0.036, 0.056, 0.063);
+        vec3 deepC = vec3(0.052, 0.078, 0.086);
         vec3 waterCol = mix(deepC, bedCol * absorb, clamp(exp(-depth * 0.75), 0.0, 1.0));
         waterCol = mix(waterCol, deepC, clamp(dn * 0.16, 0.0, 0.72));
         // 水体自身的天空散射（否则整片水会黑成"洞"）
-        waterCol += skySample(N) * 0.085;
+        waterCol += skySample(N) * 0.17;
 
         // 太阳镜面高光（收窄能量 + 远处软化，避免白色噪点）
         float specSoft = 1.0 - smoothstep(18.0, 75.0, dist);
-        vec3 sunSpec = uSunColor * pow(max(dot(refl, uSunDir), 0.0), 420.0) * 1.6
+        vec3 sunSpec = uSunColor * pow(max(dot(refl, uSunDir), 0.0), 860.0) * 1.15
           * clamp(uSunIntensity, 0.0, 3.0) * specSoft;
         // 浅水反射弱化：岸边水浅、直接看得到泥底，镜面感本来就弱
-        float shallowK = smoothstep(0.02, 0.62, depth);
+        float shallowK = 0.42 + 0.58 * smoothstep(0.02, 0.62, depth);
         F *= shallowK;
         vec3 col = mix(waterCol, reflCol, clamp(F * 1.3, 0.0, 0.93)) + sunSpec * F * 0.9;
         // 始终保留一点水体本色，掠射角的天空反射不会切成一条亮带
@@ -511,5 +511,6 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
   });
   return mat;
 }
+
 
 

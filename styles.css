@@ -151,6 +151,25 @@ body.touch .desk-only{display:none!important}
 #interact-bar i{display:block;height:100%;width:0;background:#cfe6f8;transition:width .06s linear}
 body.touch #interact{bottom:212px;padding:11px 20px 11px 12px;font-size:14px}
 body.touch #interact .ik{display:none}
+
+/* ---------------- 搜刮面板（F 打开容器） ---------------- */
+#loot{position:fixed;left:50%;bottom:158px;transform:translateX(-50%);z-index:36;
+  width:min(78vw,360px);padding:12px 14px 11px;
+  background:rgba(9,13,18,.80);border:1px solid rgba(150,195,225,.26);border-radius:4px;
+  color:#dce9f5;backdrop-filter:blur(8px);transition:opacity .18s}
+#loot[hidden]{display:none!important}
+#loot .loot-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding-bottom:7px;margin-bottom:8px;border-bottom:1px solid rgba(150,195,225,.18)}
+#loot-name{font-size:12.5px;letter-spacing:.10em;color:#eaf4ff}
+#loot-spec{font-size:10.5px;letter-spacing:.12em;color:#8fb4cf}
+#loot-grid{display:grid;gap:3px;justify-content:center}
+#loot-grid i{display:block;width:26px;height:26px;border:1px solid rgba(150,195,225,.22);
+  border-radius:2px;background:rgba(150,195,225,.05)}
+#loot-note{margin-top:8px;font-size:10px;letter-spacing:.08em;color:#8aa6bd;text-align:center}
+#loot-prog{height:2px;margin-top:9px;background:rgba(160,190,215,.20);overflow:hidden}
+#loot-prog i{display:block;height:100%;width:0;background:#cfe6f8;transition:width .06s linear}
+#loot-prog[hidden]{display:none!important}
+body.touch #loot{bottom:246px;width:min(86vw,330px)}
 body.touch #interact-bar{bottom:196px;width:150px}
 
 @media (max-width:640px){

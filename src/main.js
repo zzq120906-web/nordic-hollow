@@ -14,7 +14,7 @@ import { Particles } from './utils.js';
 
 const TIERS = {
   low: { label: '低', pixelRatio: 0.58, shadowSize: 768, grassCount: 5000, grassRadius: 24, sdfRes: 112, waterSteps: 10, taa: false, bloom: 0.20, shadows: true, ssao: false },
-  medium: { label: '中', pixelRatio: 0.80, shadowSize: 2048, grassCount: 20000, grassRadius: 36, sdfRes: 200, waterSteps: 26, taa: true, bloom: 0.28, shadows: true, ssao: true },
+  medium: { label: '中', pixelRatio: 0.80, shadowSize: 1536, grassCount: 13000, grassRadius: 30, sdfRes: 160, waterSteps: 20, taa: true, bloom: 0.28, shadows: true, ssao: true },
   high: { label: '高', pixelRatio: 0.95, shadowSize: 3072, grassCount: 32000, grassRadius: 42, sdfRes: 240, waterSteps: 32, taa: true, bloom: 0.30, shadows: true, ssao: true },
   ultra: { label: '极致', pixelRatio: 1.15, shadowSize: 4096, grassCount: 44000, grassRadius: 48, sdfRes: 280, waterSteps: 40, taa: true, bloom: 0.32, shadows: true, ssao: true },
 };
@@ -46,7 +46,8 @@ const state = {
   drawDistBase: 0,
   autoWeather: true,
   weatherTimer: 0,
-  weatherNext: 170,
+  weatherT0: 0,
+  weatherNext: 0,
 };
 
 /* ---------------- 渲染器 ---------------- */
@@ -209,19 +210,18 @@ async function init() {
   setProgress(0.78, '注入河湖水面…');
   await nextFrame();
   world.buildWater(sky, state.quality);
-  // 平面镜反射：真实再渲一遍水面以上的场景，水面按屏幕空间采样，才有清楚的山/树/屋倒影
-  try {
-    reflection = createPlanarReflection(renderer, scene, WATER_LEVEL, { scale: IS_MOBILE ? 0.30 : 0.38 });
-    if (world.waterMat) {
-      world.waterMat.uniforms.uReflTex.value = reflection.texture;
-      world.waterMat.uniforms.uReflOn.value = 1;
-      world.waterMat.uniforms.uScreenRes.value.set(state.renderW || 1280, state.renderH || 720);
-    }
-    reflection.setSize(state.renderW || 1280, state.renderH || 720);
-  } catch (e) { reflection = null; }
-  if (qp.get('refl') === '0' && reflection) {
-    if (world.waterMat) world.waterMat.uniforms.uReflOn.value = 0;
-    reflection = null;
+  // 平面镜反射改成手动开启（地址加 ?refl=1）。默认走体素 tracing 的稳定路径：
+  // 个别显卡采样浮点反射贴图会拿到全黑，整片水面会看起来"消失"。
+  if (qp.get('refl') === '1') {
+    try {
+      reflection = createPlanarReflection(renderer, scene, WATER_LEVEL, { scale: IS_MOBILE ? 0.30 : 0.38 });
+      if (world.waterMat) {
+        world.waterMat.uniforms.uReflTex.value = reflection.texture;
+        world.waterMat.uniforms.uReflOn.value = 1;
+        world.waterMat.uniforms.uScreenRes.value.set(state.renderW || 1280, state.renderH || 720);
+      }
+      reflection.setSize(state.renderW || 1280, state.renderH || 720);
+    } catch (e) { reflection = null; }
   }
   mark('water');
   sky.applyWeather('clear', true);
@@ -274,7 +274,7 @@ async function init() {
 
   // 调试 / 自动化测试入口（不影响正常游玩）
   window.__game = {
-    player, sky, world, scene, camera, renderer,
+    player, sky, world, scene, camera, renderer, state,
     setView(x, z, yaw, pitch, y) {
       player.pos.set(x, y ?? terrainHeight(x, z) + 0.25, z);
       player.vel.set(0, 0, 0); player.vy = 0;
@@ -606,18 +606,29 @@ function pickRandomWeather() {
   return pool[0];
 }
 function nextWeatherDelay() {
-  // 指数偏置：多数时候 1~2 分钟一变，偶尔来一次很长的晴天
-  return 45 + Math.pow(Math.random(), 0.75) * 215;
+  // 指数偏置：多数时候 40~100 秒一变，偶尔拖到 3 分钟
+  return 40 + Math.pow(Math.random(), 1.25) * 150;
 }
 function tickAutoWeather(dt) {
   if (!state.autoWeather || !sky || state.paused) return;
-  if (!state.weatherTimer) state.weatherTimer = 0;
-  state.weatherTimer += dt;
+  // 用真实时间计时（而非累加 dt），避免 tab 节流/丢帧时天气永远不变
+  const now = performance.now();
+  if (!state.weatherT0) state.weatherT0 = now;
+  state.weatherTimer = (now - state.weatherT0) / 1000;
   if (!state.weatherNext) state.weatherNext = nextWeatherDelay();
   if (state.weatherTimer < state.weatherNext) return;
-  state.weatherTimer = 0;
+  state.weatherT0 = now;
   state.weatherNext = nextWeatherDelay();
-  setWeather(pickRandomWeather());
+  const next = pickRandomWeather();
+  setWeather(next);
+  // 让玩家一眼看到"天气真的变了"
+  const note = $('perf-note');
+  if (note) {
+    note.textContent = '天气变化 · ' + (sky.weatherLabel || next);
+    note.classList.add('show');
+    clearTimeout(tickAutoWeather._t);
+    tickAutoWeather._t = setTimeout(() => note.classList.remove('show'), 3200);
+  }
 }
 function cycleQuality() {
   const order = ['low', 'medium', 'high', 'ultra'];
@@ -889,9 +900,11 @@ function updateInteractUI(force = false) {
   const bar = document.getElementById('interact-bar');
   if (!el) return;
   const c = world.containers ? world.containers.target : null;
+  const loot = document.getElementById('loot');
   if (!c || !state.started || state.paused) {
     if (!el.hidden) el.hidden = true;
     if (bar && !bar.hidden) bar.hidden = true;
+    if (loot && !loot.hidden) loot.hidden = true;
     _iKey = '';
     return;
   }
@@ -901,6 +914,29 @@ function updateInteractUI(force = false) {
     const txt = document.getElementById('interact-text');
     if (txt) txt.textContent = c.label + ' · ' + c.spec.name + ' ' + c.grid[0] + '×' + c.grid[1];
     el.hidden = false;
+    // 搜刮面板：规格格（按容器的固定网格规格生成）+ 状态
+    if (loot) {
+      if (c.search === 'UNSEARCHED') {
+        loot.hidden = true;
+      } else {
+        loot.hidden = false;
+        const nm = document.getElementById('loot-name');
+        const sp = document.getElementById('loot-spec');
+        const gd = document.getElementById('loot-grid');
+        const nt = document.getElementById('loot-note');
+        if (nm) nm.textContent = c.spec.name;
+        if (sp) sp.textContent = c.grid[0] + '×' + c.grid[1] + ' · ' + c.id;
+        if (gd) {
+          gd.style.gridTemplateColumns = 'repeat(' + c.grid[0] + ', 26px)';
+          const need = c.grid[0] * c.grid[1];
+          if (gd.childElementCount !== need) {
+            gd.innerHTML = '';
+            for (let i = 0; i < need; i++) gd.appendChild(document.createElement('i'));
+          }
+        }
+        if (nt) nt.textContent = c.search === 'SEARCHING' ? '搜索中 · 请稍候' : '已搜索 · 内部空置';
+      }
+    }
   }
   if (c.search === 'SEARCHING') {
     const p = Math.max(0, Math.min(1, 1 - c.timer / 1.25));
@@ -908,8 +944,12 @@ function updateInteractUI(force = false) {
       bar.hidden = false;
       bar.firstElementChild.style.width = (p * 100).toFixed(1) + '%';
     }
-  } else if (bar && !bar.hidden) {
-    bar.hidden = true;
+    const lp = document.getElementById('loot-prog');
+    if (lp) { lp.hidden = false; lp.firstElementChild.style.width = (p * 100).toFixed(1) + '%'; }
+  } else {
+    if (bar && !bar.hidden) bar.hidden = true;
+    const lp = document.getElementById('loot-prog');
+    if (lp && !lp.hidden) lp.hidden = true;
   }
 }
 
