@@ -1,4 +1,1 @@
-shot p1
-shot p2
-shot p3
-shot p4
+shot p_high

@@ -1,0 +1,2 @@
+TIER medium MOBILE 1 FPS 60,60,60,60,60 RES 287x621 calls 280 tris 1332880 ssao false taa false lite 1 pr 0.8 rs 0.92
+ERRS none

@@ -1,0 +1,1 @@
+{"dpr":3,"iw":390,"ih":844,"q":{"label":"高","pixelRatio":0.5,"shadowSize":512,"grassCount":3200,"grassRadius":18,"sdfRes":80,"waterSteps":6,"taa":false,"bloom":0.18,"shadows":true,"ssao":false,"waterLite":1},"rw":390}

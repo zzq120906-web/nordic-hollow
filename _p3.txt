@@ -1,0 +1,2 @@
+shot pw1
+shot pw2

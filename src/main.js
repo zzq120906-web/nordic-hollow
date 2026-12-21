@@ -13,10 +13,9 @@ import { Particles } from './utils.js';
    ===================================================================== */
 
 const TIERS = {
-  low: { label: '低', pixelRatio: 0.58, shadowSize: 768, grassCount: 5000, grassRadius: 24, sdfRes: 112, waterSteps: 10, taa: false, bloom: 0.20, shadows: true, ssao: false },
-  medium: { label: '中', pixelRatio: 0.80, shadowSize: 1536, grassCount: 13000, grassRadius: 30, sdfRes: 160, waterSteps: 20, taa: true, bloom: 0.28, shadows: true, ssao: true },
-  high: { label: '高', pixelRatio: 0.95, shadowSize: 3072, grassCount: 32000, grassRadius: 42, sdfRes: 240, waterSteps: 32, taa: true, bloom: 0.30, shadows: true, ssao: true },
-  ultra: { label: '极致', pixelRatio: 1.15, shadowSize: 4096, grassCount: 44000, grassRadius: 48, sdfRes: 280, waterSteps: 40, taa: true, bloom: 0.32, shadows: true, ssao: true },
+  low: { label: '低', pixelRatio: 0.58, shadowSize: 768, grassCount: 5000, grassRadius: 24, sdfRes: 112, waterSteps: 10, taa: false, bloom: 0.20, shadows: true, ssao: false, waterLite: 1 },
+  medium: { label: '中', pixelRatio: 0.80, shadowSize: 1536, grassCount: 13000, grassRadius: 30, sdfRes: 160, waterSteps: 18, taa: true, bloom: 0.28, shadows: true, ssao: true, waterLite: 0 },
+  high: { label: '高', pixelRatio: 0.95, shadowSize: 2560, grassCount: 24000, grassRadius: 38, sdfRes: 220, waterSteps: 26, taa: true, bloom: 0.30, shadows: true, ssao: true, waterLite: 0 },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -69,7 +68,7 @@ renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 900);
-state.drawDistBase = 900;
+state.drawDistBase = 340;
 
 let sky, terrain, sdfScene, world, player, post, rain, dust, heightTex, reflection;
 let _reflTick = 0;
@@ -133,16 +132,29 @@ const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.us
   || (((navigator.maxTouchPoints || 0) > 0) && Math.min(window.screen.width, window.screen.height) < 620);
 
 /** 手机/平板：在所选档位上再压一档（像素、阴影、草量、水面步数），真机帧率优先 */
-function capForMobile(q) {
+/* 手机端封顶：既要不爆显存/发热，又要让「低/中/高」三档在手机上真有区别。
+   三档的差距主要给到渲染分辨率、草量与阴影精度；SSAO/TAA/高泛光一律关掉
+   （移动 GPU 上这两项最贵、收益最小），水面走轻量分支。 */
+const MOBILE_CAP = {
+  low: { ratio: 0.85, shadow: 512, grass: 3200, radius: 18, sdf: 80 },
+  medium: { ratio: 1.05, shadow: 768, grass: 6000, radius: 24, sdf: 96 },
+  high: { ratio: 1.30, shadow: 1024, grass: 9000, radius: 28, sdf: 112 },
+};
+function capForMobile(q, tier) {
   if (!IS_MOBILE) return q;
+  const c = MOBILE_CAP[tier] || MOBILE_CAP.medium;
   return {
     ...q,
-    pixelRatio: Math.min(q.pixelRatio, 0.52),
-    shadowSize: Math.min(q.shadowSize, 640),
-    grassCount: Math.min(q.grassCount, 4200),
-    grassRadius: Math.min(q.grassRadius, 22),
-    sdfRes: Math.min(q.sdfRes, 96),
+    pixelRatio: c.ratio,
+    shadowSize: Math.min(q.shadowSize, c.shadow),
+    grassCount: Math.min(q.grassCount, c.grass),
+    grassRadius: Math.min(q.grassRadius, c.radius),
+    sdfRes: Math.min(q.sdfRes, c.sdf),
     waterSteps: Math.min(q.waterSteps, 8),
+    ssao: false,
+    taa: false,
+    bloom: Math.min(q.bloom, 0.20),
+    waterLite: 1,
   };
 }
 
@@ -154,7 +166,7 @@ async function init() {
   state.tier = (forceTier && TIERS[forceTier]) ? forceTier : (saved && TIERS[saved] ? saved : (isMobile ? 'low' : 'medium'));
   // 玩家显式指定过档位（URL / 设置里点过）→ 不再自动降分辨率，保证"选了什么就是什么"
   state.manualTier = !!(forceTier && TIERS[forceTier]) || store.get('nr.manual') === '1';
-  state.quality = capForMobile({ ...TIERS[state.tier] });
+  state.quality = capForMobile({ ...TIERS[state.tier] }, state.tier);
   // 去掉 tier 参数，避免以后在设置里切档位时被 URL 里的旧档位压回去
   if (forceTier) {
     qp.delete('tier');
@@ -162,6 +174,7 @@ async function init() {
     try { history.replaceState(null, '', location.pathname + (q ? '?' + q : '')); } catch (e) {}
   }
   if (qp.get('taa') === '0') state.quality.taa = false;
+  if (qp.get('lite') === '1') state.quality.waterLite = 1;
   if (qp.get('grass')) state.quality.grassCount = Number(qp.get('grass'));
   window.__noShadows = qp.get('shadows') === '0';
   window.__noSSAO = qp.get('ssao') === '0';
@@ -357,9 +370,10 @@ async function init() {
 
 /* ---------------- 尺寸 ---------------- */
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  // 移动端封顶 1.0：以前 dpr=3 的手机会按 1.32 倍分辨率渲染，帧率直接砍半
-  const pr = Math.min(state.quality.pixelRatio * dpr * (state.resScale || 1), IS_MOBILE ? 1.0 : 2.0);
+  // 手机端 quality.pixelRatio 直接就是「设备像素 / CSS 像素」的目标值
+  // （低 0.85 / 中 1.05 / 高 1.30），再乘动态缩放；桌面按 dpr（最多 2）× 档位比例
+  const dpr = IS_MOBILE ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+  const pr = Math.min(state.quality.pixelRatio * dpr * (state.resScale || 1), IS_MOBILE ? state.quality.pixelRatio : 2.0);
   const w = Math.floor(window.innerWidth * pr);
   const h = Math.floor(window.innerHeight * pr);
   renderer.setPixelRatio(1);
@@ -595,6 +609,7 @@ function setWeather(name) {
   if (sky) sky.applyWeather(name);
   document.querySelectorAll('[data-weather]').forEach((b) => b.classList.toggle('on', b.dataset.weather === name));
   if (sky && $('weather-tag')) $('weather-tag').textContent = sky.weatherLabel;
+  state._shadowDirty = true;      // 光照变了才重算一次阴影贴图
 }
 
 /* 渲染距离：同时缩放远裁面、雾浓度与阳光阴影覆盖范围 */
@@ -663,7 +678,7 @@ function setQuality(tier) {
   state.manualTier = true;
   // 立刻给出反馈（设置面板高亮 + HUD 标签），随后重建植被与光追体素
   state.tier = tier;
-  state.quality = capForMobile({ ...next });
+  state.quality = capForMobile({ ...next }, tier);
   syncTierUI();
   // 能即时生效的先立刻生效，用户不必等页面重载就能看见变化
   try {
@@ -866,15 +881,16 @@ function renderFrame(dt) {
   }
   if (rain) rain.update(dt, camera.position, sky.rainAmount * 0.9, sky.wind);
 
-  // 手机/平板：动态分辨率。真机上帧时间压不到 30 ms 就自动降渲染比例，
-  // 变快了再慢慢升回来；玩家手动选过档位后不再自动干预（选了什么就是什么）
-  if (IS_MOBILE && !state.manualTier) {
+  // 动态分辨率：以 60 FPS 为目标。帧时间掉到 ~52 FPS 以下就降渲染比例，
+  // 回到 ~62 FPS 以上再慢慢升回来；玩家手选的档位只会作为「渲染比例上限」，
+  // 不会因为掉帧把档位偷偷降掉（材质/阴影/植被还是他选的那一档）
+  {
     state._ft = state._ft ? state._ft * 0.88 + Math.min(dt, 0.2) * 0.12 : dt;
     state._ftN = (state._ftN || 0) + 1;
-    if (state._ftN % 36 === 0) {
+    if (state._ftN % 27 === 0) {
       const rs = state.resScale || 1;
-      if (state._ft > 0.030 && rs > 0.56) { state.resScale = Math.max(0.56, rs - 0.08); resize(); }
-      else if (state._ft < 0.019 && rs < 1.0) { state.resScale = Math.min(1.0, rs + 0.05); resize(); }
+      if (state._ft > 0.0192 && rs > 0.50) { state.resScale = Math.max(0.50, rs - 0.08); resize(); }
+      else if (state._ft < 0.0185 && rs < 1.0) { state.resScale = Math.min(1.0, rs + 0.04); resize(); }
     }
   }
 
@@ -1408,5 +1424,9 @@ window.addEventListener('error', (e) => {
   const el = $('load-text');
   if (el && !state.running) el.textContent = '运行错误：' + e.message;
 });
+
+
+
+
 
 

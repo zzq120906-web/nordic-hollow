@@ -1919,6 +1919,7 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const mat = createWaterMaterial(this.sdf, sky, this.heightTex, {
       waterY: WATER_LEVEL, steps: quality.waterSteps, ripple: 1.0,
+      lite: !!quality.waterLite,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.y = WATER_LEVEL;

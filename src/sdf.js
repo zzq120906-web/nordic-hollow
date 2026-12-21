@@ -254,6 +254,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
     // 地堡基坑/坡道：地形被挖到水面以下，但不是水，必须挖掉
     uPitA: { value: new THREE.Vector4(54, -47, -0.86, 3.25) },
     uPitB: { value: new THREE.Vector4(7.3, 15.4, 25.0, 1.0) },
+    uLite: { value: opts.lite ? 1.0 : 0.0 },
     // 平面镜反射（镜像相机渲到 RT，水面按屏幕空间采样）
     uReflTex: { value: null },
     uScreenRes: { value: new THREE.Vector2(1280, 720) },
@@ -289,6 +290,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
       uniform sampler2D uHeight;
       uniform vec3 uFogColor;
       uniform vec4 uMaskA, uMaskB, uPitA, uPitB;
+      uniform float uLite;
       uniform sampler2D uReflTex;
       uniform vec2 uScreenRes;
       uniform float uReflOn;
@@ -373,6 +375,29 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         float depth = uWaterY - terrainY;
         // 只有真正积水（深于 12cm）才出水，低洼湿地不会糊成一层灰膜
         if (depth <= 0.12) discard;
+        // 地堡基坑/坡道：挖到水面以下但坑底是干的（轻量档也必须排除）
+        if (uPitB.w > 0.5) {
+          vec2 dqp = vWPos.xz - uPitA.xy;
+          float cpp = cos(uPitA.z), spp = sin(uPitA.z);
+          float plxp = dqp.x * cpp - dqp.y * spp;
+          float plzp = dqp.x * spp + dqp.y * cpp;
+          if (abs(plxp) < uPitA.w + 1.1 && plzp > uPitB.x - 1.7 && plzp < uPitB.z + 1.5) discard;
+        }
+        // 轻量水面（手机 / 低画质）：不跑噪声、不跑 sphere tracing，省掉大头开销
+        if (uLite > 0.5) {
+          vec3 Vl = normalize(cameraPosition - vWPos);
+          float tl = uTime * uWind;
+          vec3 Nl = normalize(vec3(
+            sin(vWPos.x * 0.9 + tl * 0.9) * 0.05 + sin(vWPos.x * 2.3 - tl * 1.4) * 0.02, 1.0,
+            cos(vWPos.z * 1.1 - tl * 0.8) * 0.05 + cos(vWPos.z * 2.7 + tl * 1.2) * 0.02));
+          float Fl = 0.02 + 0.98 * pow(1.0 - max(dot(Nl, Vl), 0.0), 5.0);
+          vec3 skyL = skySample(reflect(-Vl, Nl));
+          vec3 bodyL = mix(vec3(0.055, 0.080, 0.088), skyL * 0.55, 0.45);
+          vec3 colL = mix(bodyL, skyL, clamp(Fl * 1.18, 0.0, 0.90));
+          float aL = smoothstep(0.10, 0.85, depth + 0.22 * (sin(vWPos.x * 0.7 + vWPos.z * 0.9) * 0.5));
+          gl_FragColor = vec4(colL, aL * uOpacity);
+          return;
+        }
         // 带噪声的等效水深：让浅滩/岸线的等值线不再是世界空间里的直线
         float depN = depth + (tn_fbm(vWPos.xz * 0.85) - 0.5) * 0.24 + (tn_fbm(vWPos.xz * 3.1) - 0.5) * 0.06;
 
@@ -404,13 +429,20 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
 
         vec3 refl = reflect(-V, N);
+        // 体素代理是「方块地形」，镜面里会出现大块纯色平面和直边：
+        // 用高频静态噪声把反射方向轻轻抖散，块面边界被揉掉，也不会闪烁
+        {
+          float jx = tn_fbm(vWPos.xz * 9.0 + 3.0) - 0.5;
+          float jz = tn_fbm(vWPos.xz * 9.0 + 71.0) - 0.5;
+          refl = normalize(refl + vec3(jx, 0.0, jz) * 0.075);
+        }
         if (refl.y < 0.02) refl.y = 0.02;
         vec3 hitP;
         float th = -1.0;
         // 有平面镜反射时不再跑体素 sphere tracing：真反射更准，而且省掉整片水面的
         // 32 步 × 3D 贴图采样（这是水塘附近掉帧的主因）
         // 远处（>52 m）水面像素的 tracing 结果基本看不见，直接跳过，省掉大面积开销
-        if (uReflOn < 0.5 && dist < 52.0) th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 88.0, hitP);
+        if (uReflOn < 0.5 && dist < 80.0) th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 88.0, hitP);
         vec3 reflCol;
         vec3 skRaw = skySample(refl);
         float skLum = dot(skRaw, vec3(0.299, 0.587, 0.114));
@@ -424,13 +456,13 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
           // 体素代理的「竖直面」几乎都是地形落差的假坡度，照着它渲会在地平线附近
           // 切出一块带直边的亮斑：这类不可靠命中直接淡回天空
           float vert = 1.0 - smoothstep(0.28, 0.72, abs(n2.y));
-          reflCol = mix(reflCol, skyDim, vert * 0.34);
+          reflCol = mix(reflCol, skyDim, vert * 0.52);
           // 粗糙水面：混一点天空，打散硬接缝
-          reflCol = mix(reflCol, skyDim, 0.10);
+          reflCol = mix(reflCol, skyDim, 0.28);
           float f = 1.0 - exp(-pow(uFogDensity * th * 1.35, 2.0));
           reflCol = mix(reflCol, uFogColor * 0.72, clamp(f * 0.40, 0.0, 0.26));
           // 掠射角下远处命中/未命中的边界会沿体素格切出一条硬线：按命中距离软过渡到天空
-          reflCol = mix(skyDim, reflCol, smoothstep(96.0, 22.0, th));
+          reflCol = mix(skyDim, reflCol, smoothstep(126.0, 10.0, th));
         } else {
           reflCol = skyDim;
         }
@@ -527,6 +559,9 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
   });
   return mat;
 }
+
+
+
 
 
 
