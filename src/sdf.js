@@ -568,9 +568,9 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         }
 
         // 浅滩：靠近岸线时把水色混向"湿泥"，让水陆交界是一条渐变的湿痕
-        float shallow = 1.0 - smoothstep(0.0, 0.85, depN);
+        float shallow = 1.0 - smoothstep(0.0, 0.38, depN);
         vec3 wetMud = vec3(0.080, 0.072, 0.058) * (0.62 + 0.5 * max(uSunDir.y, 0.0));
-        col = mix(col, wetMud, shallow * 0.72);
+        col = mix(col, wetMud, shallow * 0.46);
 
         // 岸边湿痕（极轻），只在最浅的一圈出现
         float shore = smoothstep(0.02, 0.09, depth) * (1.0 - smoothstep(0.09, 0.30, depth));
@@ -581,7 +581,7 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
 
         // 水深不足就完全不出水面：低洼旱地不再被水面平面覆盖。
         // 淡入区间拉长，让水/岸的交界是一条湿痕而不是硬切的分界线
-        float alpha = smoothstep(0.015, 0.72, depN + 0.18 * (tn_fbm(vWPos.xz * 1.3) - 0.5)) * (0.90 + 0.10 * smoothstep(0.4, 1.6, depth));
+        float alpha = smoothstep(0.005, 0.11, depN + 0.06 * (tn_fbm(vWPos.xz * 1.3) - 0.5)) * (0.90 + 0.10 * smoothstep(0.4, 1.6, depth));
         // 水域遮罩：河道 + 水池（形状由地形深度自然决定，不再用圆弧硬切）
         float jitter = 1.5 * (tn_fbm(vWPos.xz * 0.33) - 0.5);
         float mK = 0.0;
