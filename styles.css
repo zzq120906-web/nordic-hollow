@@ -134,6 +134,25 @@ body.touch .desk-only{display:none!important}
   opacity:0;transition:opacity .35s;pointer-events:none}
 #perf-note.show{opacity:1}
 
+/* ---------------- 容器交互提示 ---------------- */
+#interact{position:fixed;left:50%;bottom:126px;transform:translateX(-50%);z-index:34;
+  display:flex;align-items:center;gap:9px;padding:8px 15px 8px 9px;
+  background:rgba(8,12,16,.66);border:1px solid rgba(150,195,225,.28);border-radius:3px;
+  color:#dceaf6;font-size:12px;letter-spacing:.09em;white-space:nowrap;
+  backdrop-filter:blur(6px);cursor:pointer;transition:opacity .16s,transform .16s}
+#interact .ik{display:inline-flex;align-items:center;justify-content:center;
+  min-width:20px;height:20px;padding:0 5px;border-radius:2px;
+  background:rgba(190,220,240,.16);border:1px solid rgba(190,220,240,.45);
+  font-size:10.5px;font-weight:700;color:#eaf4ff}
+#interact[hidden]{display:none!important}
+#interact-bar{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:34;
+  width:118px;height:3px;background:rgba(160,190,215,.22);border-radius:2px;overflow:hidden}
+#interact-bar[hidden]{display:none!important}
+#interact-bar i{display:block;height:100%;width:0;background:#cfe6f8;transition:width .06s linear}
+body.touch #interact{bottom:212px;padding:11px 20px 11px 12px;font-size:14px}
+body.touch #interact .ik{display:none}
+body.touch #interact-bar{bottom:196px;width:150px}
+
 @media (max-width:640px){
   .brand{font-size:10px}
   .load-inner h1{font-size:20px}

@@ -10,9 +10,43 @@ export const WORLD_SIZE = 260;
 export const WATER_LEVEL = -0.30;
 const HALF = WORLD_SIZE / 2;
 
-const ROAD_PTS = [
-  [-118, -96], [-96, -72], [-70, -52], [-46, -34], [-26, -16], [-12, -1],
-  [2, 12], [18, 27], [40, 44], [66, 62], [92, 80],
+/* 道路网：主路 / 次路（碎石） / 小径（土径）
+   三种等级只影响宽度与下陷程度，其余（自动清草、贴合地形、无 z-fighting）一致 */
+export const ROADS = [
+  { // 0 主路：贯穿全图的老土路（原版）
+    kind: 'main', w: 2.60,
+    pts: [[-118, -96], [-96, -72], [-70, -52], [-46, -34], [-26, -16], [-12, -1],
+      [2, 12], [18, 27], [40, 44], [66, 62], [92, 80]],
+  },
+  { // 1 次路：南环 —— 从主路分出，进废弃村庄（村庄街）
+    kind: 'secondary', w: 1.95,
+    pts: [[18, 27], [28, 38], [33, 48], [31, 58], [26, 66], [22, 72]],
+  },
+  { // 2 次路：东支 —— 主路向东，绕过水塘北岸去工业废弃区，同时接村庄北缘
+    kind: 'secondary', w: 1.85,
+    pts: [[40, 44], [62, 46], [70, 36], [70, 22], [66, 14], [64, 10]],
+  },
+  { // 3 次路：北支 —— 从主路拐向北面的地堡与森林营地
+    kind: 'secondary', w: 1.85,
+    pts: [[2, 12], [8, 4], [16, -6], [24, -18], [30, -28], [33.7, -31.2],
+      [36, -42], [32, -52], [30, -58]],
+  },
+  { // 4 小径：农舍背后的小路，抄近道插进南环
+    kind: 'trail', w: 1.15,
+    pts: [[17, 8], [22, 18], [27, 28], [28, 38]],
+  },
+  { // 5 小径：营地 → 古墓外围
+    kind: 'trail', w: 1.10,
+    pts: [[30, -58], [40, -60], [46, -62]],
+  },
+  { // 6 次路：村庄第二条出入线（东侧），绕村一圈
+    kind: 'secondary', w: 1.75,
+    pts: [[40, 44], [46, 50], [42, 56], [34, 58], [29, 62]],
+  },
+  { // 7 小径：村庄后巷，把东侧路线和村庄街连成环
+    kind: 'trail', w: 1.10,
+    pts: [[22, 72], [32, 66], [40, 58], [46, 50]],
+  },
 ];
 
 const sstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
@@ -34,8 +68,30 @@ export function distToPolyline(x, z, pts) {
   return Math.sqrt(best);
 }
 
-/** 溪流中心线 */
-export function creekX(z) {
+/* 每条道路的包围盒（带宽度余量），避免每次调用都遍历全部线段 */
+const ROAD_BOX = ROADS.map((r) => {
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of r.pts) {
+    if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
+    if (p[1] < z0) z0 = p[1]; if (p[1] > z1) z1 = p[1];
+  }
+  const pad = r.w * 3.4;
+  return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };
+});
+
+/** 最近道路信息：{ d 距离, w 路面半宽尺度, kind 等级 } */
+export function roadInfo(x, z) {
+  let best = 1e9, bw = 2.6, kind = 'main';
+  for (let i = 0; i < ROADS.length; i++) {
+    const b = ROAD_BOX[i];
+    if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+    const d = distToPolyline(x, z, ROADS[i].pts);
+    if (d < best) { best = d; bw = ROADS[i].w; kind = ROADS[i].kind; }
+  }
+  return { d: best, w: bw, kind };
+}
+
+/** 溪流中心线 */export function creekX(z) {
   return -42 + 7.5 * Math.sin(z * 0.034 + 0.9) + 2.6 * Math.sin(z * 0.115 + 2.1);
 }
 
@@ -172,10 +228,10 @@ function terrainBase(x, z) {  // 大尺度丘陵
   const dB = Math.hypot(x - BARROW.x, z - BARROW.z);
   h += 4.6 * Math.exp(-Math.pow(dB / 9.5, 2.2)) * (1 - sstep(0.55, 0.95, dB / BARROW.r));
 
-  // 土路：轻微下陷 + 平整
-  const dRoad = distToPolyline(x, z, ROAD_PTS);
-  if (dRoad < 8) {
-    const rw = 1 - sstep(2.1, 6.2, dRoad);
+  // 道路：轻微下陷 + 平整（主路/次路/小径按各自宽度）
+  const ri = roadInfo(x, z);
+  if (ri.d < ri.w * 3.1) {
+    const rw = 1 - sstep(ri.w * 0.80, ri.w * 2.7, ri.d);
     h -= 0.13 * rw;
     h += 0.05 * rw * pfbm(x * 0.9, z * 0.9, 2, 4096, 0.5);
   }
@@ -240,14 +296,15 @@ export function surfaceWeights(x, z) {
   const gs = gridHeight(x, z);
   const h = gs.h;
   const slope = gs.slope;
-  const dRoad = distToPolyline(x, z, ROAD_PTS);
+  const _ri = roadInfo(x, z);
+  const dRoad = _ri.d, dRoadW = _ri.w;
 
   // 泥：低洼、平缓、噪声斑块
   const lowWet = 1 - sstep(0.10, 1.55, h - WATER_LEVEL);
   let mud = (0.05 + 0.95 * sstep(0.60, 0.84, pfbm(x * 0.048 + 3, z * 0.048 - 2, 4, 4096) * 0.5 + 0.5))
     * (1 - sstep(0.16, 0.55, slope));
   mud = Math.max(mud * 0.85, lowWet * 0.9);
-  const roadW = 1 - sstep(1.5, 3.4, dRoad);
+  const roadW = 1 - sstep(dRoadW * 0.55, dRoadW * 1.35, dRoad);
   mud = Math.max(mud, roadW);
 
   // 岩石：陡坡

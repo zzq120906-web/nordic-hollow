@@ -257,6 +257,45 @@ async function init() {
     hideUI(v) { document.getElementById('loading').style.display = v ? 'none' : ''; },
     tier() { return state.tier; },
     weights(x, z) { return surfaceWeights(x, z); },
+    // 容器自动化测试接口
+    containers() {
+      const C = world.containers;
+      if (!C) return null;
+      return {
+        count: C.list.length,
+        types: C.list.map((c) => c.type),
+        zones: C.list.map((c) => c.zone),
+        ids: C.list.map((c) => c.id),
+        target: C.target ? C.target.id : null,
+        interact() { return C.interactTarget(); },
+        state(id) {
+          const c = C.byId.get(id);
+          if (!c) return null;
+          return {
+            id: c.id, type: c.type, grid: c.grid, zone: c.zone,
+            search: c.search, open: c.open,
+            parts: c.parts.map((p) => ({ t: +p.t.toFixed(2), s: p.searched ? 1 : 0 })),
+            primary: c.primary,
+            loot: { items: c.loot.items.length, grid: c.loot.grid },
+          };
+        },
+        /* 把玩家摆到某个容器正前方（自动化用） */
+        goto(id, dist = 1.1) {
+          const c = C.byId.get(id);
+          if (!c) return false;
+          const fx = c.x + Math.sin(c.yaw) * dist;
+          const fz = c.z + Math.cos(c.yaw) * dist;
+          const lookYaw = Math.atan2(-(c.x - fx), -(c.z - fz));
+          player.pos.set(fx, c.y + 0.2, fz);
+          player.vel.set(0, 0, 0); player.vy = 0;
+          player.yaw = lookYaw; player.pitch = -0.35;
+          world.grass.rebuild(player.pos);
+          world.tallGrass.rebuild(player.pos);
+          return true;
+        },
+        reset() { localStorage.removeItem('nr.containers.v1'); },
+      };
+    },
     info() {
       return {
         calls: renderer.info.render.calls,
@@ -310,9 +349,22 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') cycleWeather();
   if (e.code === 'KeyG') cycleQuality();
   if (e.code === 'KeyR') { if (player) { player.pos.set(world.spawn.x, terrainHeight(world.spawn.x, world.spawn.z) + 0.2, world.spawn.z); player.vel.set(0, 0, 0); player.vy = 0; player.yaw = world.spawnYaw; } }
+  if (e.code === 'KeyF') { e.preventDefault(); interactNow(); }
 });
 window.addEventListener('keyup', (e) => { keys.delete(e.code); });
 window.addEventListener('blur', () => { keys.clear(); input.jump = false; input.runTouch = false; input.run = false; });
+
+// 交互提示本身可点（手机端点一下就搜/开关，不必瞄准）
+{
+  const ip = document.getElementById('interact');
+  if (ip) {
+    ip.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault(); ev.stopPropagation(); interactNow();
+    });
+  }
+}
+// 关页/刷新前落盘，容器状态不丢
+window.addEventListener('pagehide', () => { if (world && world.containers) world.containers.save(true); });
 
 function readKeys() {
   const k = keys;
@@ -732,6 +784,43 @@ function renderFrame(dt) {
   });
 }
 
+/* ---------------- 容器交互（PC: F / 手机: 点击提示） ---------------- */
+let _iKey = '';
+function interactNow() {
+  if (!world.containers || !state.started || state.paused) return;
+  world.containers.interactTarget();
+  updateInteractUI(true);
+}
+
+function updateInteractUI(force = false) {
+  const el = document.getElementById('interact');
+  const bar = document.getElementById('interact-bar');
+  if (!el) return;
+  const c = world.containers ? world.containers.target : null;
+  if (!c || !state.started || state.paused) {
+    if (!el.hidden) el.hidden = true;
+    if (bar && !bar.hidden) bar.hidden = true;
+    _iKey = '';
+    return;
+  }
+  const key = c.id + '|' + c.search + '|' + c.open;
+  if (force || key !== _iKey) {
+    _iKey = key;
+    const txt = document.getElementById('interact-text');
+    if (txt) txt.textContent = c.label + ' · ' + c.spec.name + ' ' + c.grid[0] + '×' + c.grid[1];
+    el.hidden = false;
+  }
+  if (c.search === 'SEARCHING') {
+    const p = Math.max(0, Math.min(1, 1 - c.timer / 1.25));
+    if (bar) {
+      bar.hidden = false;
+      bar.firstElementChild.style.width = (p * 100).toFixed(1) + '%';
+    }
+  } else if (bar && !bar.hidden) {
+    bar.hidden = true;
+  }
+}
+
 function loop(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000);
   lastT = now;
@@ -755,6 +844,11 @@ function loop(now) {
     player.update(dt, input, false);
     world.grass.update(dt, player.pos, sky.wind, 12);
     world.tallGrass.update(dt, player.pos, sky.wind, 12);
+  }
+  // 容器：距离剔除 + 开关动画 + 搜索进度 + 交互目标
+  if (world.containers) {
+    world.containers.update(dt, player, camera);
+    updateInteractUI();
   }
   // 水下程度（相机低于水面）：用于后期水下色偏/浑浊
   const underTarget = (player && camera.position.y < WATER_LEVEL - 0.02) ? 1 : 0;

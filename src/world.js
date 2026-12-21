@@ -7,6 +7,7 @@ import { triMaterial, plainMaterial } from './materials.js';
 import { Batch, boxMatrix, mergeGeos, mulberry32, pick } from './utils.js';
 import { makePine, makeBirch, makeDeadTree, makeRockGeo, GrassField, Reeds } from './vegetation.js';
 import { createWaterMaterial } from './sdf.js';
+import { ContainerManager } from './containers.js';
 
 /* =====================================================================
    世界构建：北欧荒村 + 破碎建筑 + 古墓 + 植被 + 水面
@@ -36,6 +37,8 @@ export class World {
     this.underground = [];       // 有顶的地下空间：走廊 / 主室
     this.wireSegs = [];          // 电线在 XZ 上的投影线段，用于树木避让
     this.polePts = [];           // 电线杆位置
+    this.containerSpots = [];    // 容器点位（第五批）
+    this.containers = null;      // 容器管理器
     this.batches = new Map();
     this.rng = mulberry32(424242);
     this.root = new THREE.Group();
@@ -52,17 +55,20 @@ export class World {
     M.red = triMaterial('woodRed', 0.52, { roughness: 1.0, normalStrength: 1.0 });
     M.grey = triMaterial('woodGrey', 0.6, { roughness: 1.0 });
     M.greyDark = triMaterial('woodGrey', 0.5, { color: 0x9d968c, roughness: 1.0 });
-    M.floor = new THREE.MeshStandardMaterial({ color: 0x3b342c, roughness: 1.0, metalness: 0.0 });
+    M.floor = new THREE.MeshStandardMaterial({ color: 0x4b3f32, roughness: 0.95, metalness: 0.0 });
     M.stone = triMaterial('stone', 0.30, { roughness: 1.0, color: 0xa39d92 });
     M.plinth = triMaterial('stone', 0.42, { roughness: 1.0, color: 0x6f6a61 });
     M.stoneBig = triMaterial('stone', 0.16, { roughness: 1.0 });
     M.plaster = triMaterial('plaster', 0.34, { roughness: 0.95 });
     M.roofRust = triMaterial('roof', 0.42, { roughness: 0.85, metalness: 0.25 });
     M.roofTile = triMaterial('roof', 0.70, { roughness: 0.9, metalness: 0.15, color: 0x6d7076 });
+    // 村舍的板岩/水泥瓦屋顶：哑光、偏冷灰，不会渲成一片死黑
+    M.roofSlate = triMaterial('stone', 0.52, { roughness: 0.94, color: 0x7b8085 });
     M.bark = triMaterial('barkPine', 0.9, { roughness: 1.0 });
     M.birch = triMaterial('barkBirch', 0.30, { roughness: 0.9 });
     M.rock = triMaterial('rock', 0.40, { roughness: 1.0 });
     M.rockBig = triMaterial('rock', 0.22, { roughness: 1.0 });
+    M.rockDark = triMaterial('rock', 0.55, { roughness: 1.0, color: 0x8b8a81 });
     M.hay = triMaterial('hay', 0.85, { roughness: 1.0, color: 0xd8c48a });
     M.rust = triMaterial('rust', 0.7, { roughness: 0.9, metalness: 0.4 });
     M.needles = new THREE.MeshStandardMaterial({ color: 0x2b3a24, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide, flatShading: false });
@@ -76,6 +82,9 @@ export class World {
     M.frameWood = triMaterial('woodGrey', 0.5, { roughness: 1.0, color: 0x7b6f60 });
     M.concrete = triMaterial('plaster', 0.22, { roughness: 0.96, color: 0x8b8c88 });
     M.concreteDark = triMaterial('plaster', 0.30, { roughness: 0.98, color: 0x63645f });
+    // 帐篷帆布 / 彩钢
+    M.canvas = new THREE.MeshStandardMaterial({ color: 0x50563f, roughness: 0.96, metalness: 0.0, side: THREE.DoubleSide });
+    M.steel = new THREE.MeshStandardMaterial({ color: 0x6b737a, roughness: 0.48, metalness: 0.70 });
   }
 
   /* -------- 基础构件 -------- */
@@ -155,6 +164,7 @@ export class World {
     const { axis, line, from, to, height, thick, mat, base = 0.0 } = o;
     const openings = (o.openings || []).slice().sort((a, b) => a.u - b.u);
     const brk = o.breakage ?? 0.1;
+    const tint = o.tint ?? 1;          // 整体做旧：0.6 左右就是风吹雨打过的灰木
     const rng = this.rng;
     // 每段 2.0~2.6m，段内板条连续，接缝落在世界坐标上不可见
     const n = Math.max(1, Math.round((to - from) / 2.3));
@@ -179,13 +189,13 @@ export class World {
       if (rng() < brk * 0.55) continue;
       segs = segs.map(([s0, s1]) => {
         let top = s1;
-        if (top > base + height - 0.05 && rng() < brk * 3.2) top = s0 + (top - s0) * (0.45 + rng() * 0.5);
+        if (!o.flatTop && top > base + height - 0.05 && rng() < brk * 3.2) top = s0 + (top - s0) * (0.45 + rng() * 0.5);
         return [s0, top];
       });
       for (const [s0, s1] of segs) {
         if (s1 - s0 < 0.14) continue;
         const shade = 0.88 + rng() * 0.24;
-        const col = new THREE.Color(shade, shade * (0.97 + rng() * 0.04), shade * (0.95 + rng() * 0.06));
+        const col = new THREE.Color(shade * tint, shade * (0.97 + rng() * 0.04) * tint, shade * (0.95 + rng() * 0.06) * tint);
         const cu = uc, h = s1 - s0, cy = (s0 + s1) / 2;
         if (axis === 'x') {
           this.box(f, mat, cu, cy, line, step * 1.002, h, thick, { collide: false, sdf: false, color: col });
@@ -263,15 +273,15 @@ export class World {
       this.vis(f, mat, u - w / 2 - fr / 2, base + h / 2, line, fr, h, t + 0.10);
       this.vis(f, mat, u + w / 2 + fr / 2, base + h / 2, line, fr, h, t + 0.10);
       this.vis(f, mat, u, base + h / 2, line, fr * 0.55, h, t * 0.5);
-      // 窗台（外挑）
-      this.vis(f, this.mats.stone, u, base - fr, line, w + fr * 3.0, 0.09, t + 0.30);
+      // 窗台（外挑，可关）
+      if (!opts.noSill) this.vis(f, opts.sillMat || this.mats.stone, u, base - fr, line, w + fr * 3.0, 0.09, t + 0.30);
     } else {
       this.vis(f, mat, line, base + h + fr / 2, u, t + 0.10, fr, w + fr * 2);
       this.vis(f, mat, line, base - fr / 2, u, t + 0.10, fr, w + fr * 2);
       this.vis(f, mat, line, base + h / 2, u - w / 2 - fr / 2, t + 0.10, h, fr);
       this.vis(f, mat, line, base + h / 2, u + w / 2 + fr / 2, t + 0.10, h, fr);
       this.vis(f, mat, line, base + h / 2, u, t * 0.5, h, fr * 0.55);
-      this.vis(f, this.mats.stone, line, base - fr, u, t + 0.30, 0.09, w + fr * 3.0);
+      if (!opts.noSill) this.vis(f, opts.sillMat || this.mats.stone, line, base - fr, u, t + 0.30, 0.09, w + fr * 3.0);
     }
     // 玻璃（部分破损）
     if (!opts.broken) {
@@ -1102,6 +1112,572 @@ export class World {
   /* =====================================================================
      树木
      ===================================================================== */
+  /* =====================================================================
+     第五批扩建
+     A 废弃村庄（南） / B 森林营地（东北） / C 工业废弃区（东） /
+     D 地下设备间（复用现有地堡主室） / E 道路与自然边缘过渡
+     ===================================================================== */
+
+  /** 登记一个容器点位（y 由地形自动给出） */
+  addContainer(type, x, z, yaw, zone) {
+    this.containerSpots.push({
+      id: zone + '-' + type + '-' + (this.containerSpots.length + 1),
+      type, x, z, yaw, zone, y: terrainHeight(x, z) + 0.01,
+    });
+  }
+
+  /** 指定标高的容器（放在桌面 / 地下室内） */
+  addContainerAt(type, x, z, y, yaw, zone) {
+    this.containerSpots.push({
+      id: zone + '-' + type + '-' + (this.containerSpots.length + 1),
+      type, x, z, yaw, zone, y,
+    });
+  }
+
+  /** 山墙（三角部分用递减的横板叠出来，远看不穿） */
+  gableWall(f, axis, line, W, RH, base, mat, o = {}) {
+    // 三角山墙用递减的横板叠出来：步数越多轮廓越平顺（默认 12 步）
+    const steps = o.steps || 12;
+    const th = o.thick ?? 0.26;
+    const col = o.color ?? 0xe6dfd2;
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps, t1 = (i + 1) / steps;
+      const w = W * (1 - (t0 + t1) / 2);
+      const y = base + RH * (t0 + t1) / 2;
+      const h = RH / steps * 1.12;
+      if (axis === 'x') this.box(f, mat, 0, y, line, w, h, th, { collide: false, sdf: false, color: col });
+      else this.box(f, mat, line, y, 0, th, h, w, { collide: false, sdf: false, color: col });
+    }
+  }
+
+  /** 双坡屋顶（两片斜面 + 脊瓦），返回屋脊高度 */
+  gableRoof(f, W, D, base, RH, mat, color = 0x8a8f96) {
+    const slope = Math.atan2(RH, D / 2);
+    const len = Math.hypot(D / 2, RH) + 0.55;
+    for (const s of [-1, 1]) {
+      this.box(f, mat, 0, base + RH / 2, s * D / 4, W + 0.80, 0.10, len, {
+        rx: s * slope, collide: false, sdf: false, color,
+      });
+    }
+    this.box(f, mat, 0, base + RH + 0.04, 0, W + 0.86, 0.12, 0.30, { collide: false, sdf: false, color: 0x74787e });
+  }
+
+  /** 小箱子/道具堆（真正的实体，可站上去） */
+  smallCrate(f, lx, ly, lz, s = 0.55, ry = 0) {
+    const M = this.mats;
+    this.box(f, M.grey, lx, ly + s / 2, lz, s, s * 0.92, s * 0.86, { ry, color: 0xa9895f });
+  }
+
+  /**
+   * 废弃村舍：石基 + 灰泥墙 + 木门框（门洞直接可进）+ 窗洞 + 双坡瓦顶
+   */
+  buildCottage(px, pz, rot, o = {}) {
+    const M = this.mats;
+    const gy = terrainHeight(px, pz);
+    const f = new Frame(px, gy, pz, rot);
+    const W = o.w || 5.4, D = o.d || 4.2, H = o.h || 2.55, RH = o.rh || 1.30;
+    const plinth = 0.30;
+    this.footprints.push({ x: px, z: pz, r: Math.max(W, D) * 0.62 + 1.5 });
+
+    // 石砌台基（向下埋 2.6 m，坡地上不露悬空底边）
+    this.box(f, M.stone, 0, plinth - 1.3, 0, W + 0.40, 2.6, D + 0.40, { sdfColor: 0x5a5750 });
+    this.footing(f, W / 2 + 0.20, D / 2 + 0.20, { h: 0.44, out: 0.26 });
+    // 室内地板
+    this.box(f, M.floor, 0, plinth + 0.02, 0, W - 0.12, 0.05, D - 0.12, { collide: false, sdf: false });
+
+    const dw = 1.15, dh = 2.0;
+    const doorU = o.doorU ?? -0.9;
+    // 前墙（门 + 窗）
+    this.masonryWall(f, 'x', -D / 2, -W / 2, W / 2, plinth, H, 0.30, [
+      { u: doorU, v: plinth + dh / 2, w: dw, h: dh },
+      { u: 1.5, v: 1.55, w: 0.95, h: 0.95 },
+    ]);
+    // 后墙（两窗，其中一扇打碎）
+    this.masonryWall(f, 'x', D / 2, -W / 2, W / 2, plinth, H, 0.30, [
+      { u: -1.35, v: 1.55, w: 0.9, h: 0.95 },
+      { u: 1.25, v: 1.55, w: 0.9, h: 0.95 },
+    ]);
+    // 两侧山墙
+    this.masonryWall(f, 'z', -W / 2, -D / 2, D / 2, plinth, H, 0.30, [{ u: 0.4, v: 1.55, w: 0.8, h: 0.9 }]);
+    this.masonryWall(f, 'z', W / 2, -D / 2, D / 2, plinth, H, 0.30, []);
+
+    // 窗框 / 窗台 / 玻璃（有的碎了）
+    this.windowUnit(f, 'x', -D / 2 - 0.02, 1.5, 1.075, 0.95, 0.95, { broken: o.broken !== false, noSill: true });
+    this.windowUnit(f, 'x', D / 2 + 0.02, -1.35, 1.075, 0.9, 0.95, { broken: true, noSill: true });
+    this.windowUnit(f, 'x', D / 2 + 0.02, 1.25, 1.075, 0.9, 0.95, { broken: false, noSill: true });
+    this.windowUnit(f, 'z', -W / 2 - 0.02, 0.4, 1.10, 0.8, 0.9, { broken: true, noSill: true });
+    // 室内侧的窄石窗台（不横穿墙面）
+    for (const [ax, ln, uu, bb] of [['x', -D / 2 + 0.14, 1.5, 1.075], ['x', D / 2 - 0.14, -1.35, 1.075], ['x', D / 2 - 0.14, 1.25, 1.075]]) {
+      this.vis(f, M.plinth, uu, bb - 0.09, ln, 1.0, 0.07, 0.24);
+    }
+
+    // 门框 + 半开的门扇
+    const dTop = plinth + dh;
+    this.box(f, M.frameWood, doorU - dw / 2 - 0.06, plinth + dh / 2, -D / 2, 0.12, dh, 0.36, { collide: false, color: 0x6c5f4f });
+    this.box(f, M.frameWood, doorU + dw / 2 + 0.06, plinth + dh / 2, -D / 2, 0.12, dh, 0.36, { collide: false, color: 0x6c5f4f });
+    this.box(f, M.frameWood, doorU, dTop + 0.06, -D / 2, dw + 0.24, 0.12, 0.36, { collide: false, color: 0x6c5f4f });
+    if (o.door !== false) {
+      const dl = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.10, dh - 0.10, 0.05), M.greyDark);
+      dl.position.set(f.wx(doorU - dw * 0.55, -D / 2 + 0.20), f.wy(plinth + dh / 2), f.wz(doorU - dw * 0.55, -D / 2 + 0.20));
+      dl.rotation.y = rot + 1.28;
+      dl.castShadow = true; dl.receiveShadow = true;
+      this.root.add(dl);
+    }
+    // 门槛石
+    this.box(f, M.plinth, doorU, plinth + 0.03, -D / 2 + 0.06, dw + 0.2, 0.10, 0.5, { color: 0x7d766b });
+
+    // 山墙（略微内缩，让屋檐盖住阶梯轮廓）+ 屋顶
+    this.gableWall(f, 'x', -D / 2 + 0.03, W - 0.04, RH, plinth + H, M.plaster, { steps: 14, thick: 0.30 });
+    this.gableWall(f, 'x', D / 2 - 0.03, W - 0.04, RH, plinth + H, M.plaster, { steps: 14, thick: 0.30 });
+    this.gableRoof(f, W, D, plinth + H, RH, o.roofMat || M.roofSlate, o.roofColor ?? 0xd8dcdf);
+    // 顶部木天花：仰视不再直接看到天/黑洞
+    this.vis(f, M.grey, 0, plinth + H - 0.07, 0, W - 0.16, 0.07, D - 0.16, { color: 0x4a3c2e });
+    // 室内一点暖光（破屋里也不至于全黑）
+    if (o.light !== false) {
+      const pl = new THREE.PointLight(0xffd9b8, 2.5, 6.8, 2.0);
+      pl.position.set(f.wx(0, 0.5), f.wy(plinth + H - 0.45), f.wz(0, 0.5));
+      this.root.add(pl);
+    }
+
+    // 室内：倒塌的梁、桌子、破椅
+    this.box(f, M.greyDark, 0.4, plinth + H - 0.35, 0.6, 3.6, 0.14, 0.16, { rz: 0.22, collide: false, color: 0x8a7a63 });
+    this.box(f, M.greyDark, -1.6, plinth + 0.9, 1.2, 0.14, 1.8, 0.14, { rx: 0.35, collide: false, color: 0x8a7a63 });
+    {
+      const tx = 1.4, tz = -1.5;
+      this.box(f, M.grey, tx, plinth + 0.74, tz, 1.35, 0.07, 0.72, { color: 0x9c8a6e });
+      for (const lx of [tx - 0.58, tx + 0.58]) {
+        for (const lz of [tz - 0.28, tz + 0.28]) {
+          this.box(f, M.grey, lx, plinth + 0.36, lz, 0.07, 0.72, 0.07, { collide: false, color: 0x8a7a63 });
+        }
+      }
+    }
+    return f;
+  }
+
+  /** A 区：废弃村庄（三栋村舍 + 谷仓残骸 + 村井 + 栅栏 + 杂物） */
+  buildVillage() {
+    const M = this.mats;
+    // 街道两侧的三栋房子（都在干燥缓坡上）
+    const f1 = this.buildCottage(20.2, 60.0, 1.32, { w: 5.6, d: 4.4, rh: 1.35, doorU: -1.0 });
+    const f2 = this.buildCottage(28.6, 68.6, -0.62, { w: 5.0, d: 4.0, rh: 1.25, doorU: 1.1, broken: true });
+    const f3 = this.buildCottage(18.4, 73.4, 2.24, { w: 5.2, d: 4.2, rh: 1.30, doorU: -0.7 });
+    // 室内地板面（村舍台基 0.30 + 地板 0.03）
+    const put = (f, type, lx, lz, ry) => this.addContainerAt(type, f.wx(lx, lz), f.wz(lx, lz), f.y + 0.33, f.rot + ry, 'A-village');
+
+    // 村中谷仓残骸（比塌棚大一号，山墙塌了一半）
+    {
+      const px = 31.5, pz = 64.5, rot = 0.52;
+      const gy = terrainHeight(px, pz);
+      const f = new Frame(px, gy, pz, rot);
+      const W = 7.0, D = 5.0, H = 3.0;
+      this.footprints.push({ x: px, z: pz, r: 6.0 });
+      this.box(f, M.stone, 0, -1.2, 0, W + 0.4, 2.6, D + 0.4, { sdfColor: 0x5a5750 });
+      this.box(f, M.floor, 0, 0.20, 0, W - 0.1, 0.06, D - 0.1, { collide: false, sdf: false });
+      this.plankWall(f, { axis: 'x', line: -D / 2, from: -W / 2, to: W / 2, height: H, thick: 0.09, mat: M.grey, base: 0.20, breakage: 0.14, tint: 0.60, flatTop: true, openings: [{ u: -1.6, v: 1.25, w: 1.9, h: 1.9 }] });
+      this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: H * 0.9, thick: 0.09, mat: M.grey, base: 0.20, breakage: 0.14, tint: 0.58, flatTop: true });
+      this.plankWall(f, { axis: 'z', line: W / 2, from: -D / 2, to: D / 2, height: H, thick: 0.09, mat: M.grey, base: 0.20, breakage: 0.12, tint: 0.56, flatTop: true });
+      this.plankWall(f, { axis: 'x', line: D / 2, from: -W / 2, to: W / 2, height: H * 0.75, thick: 0.09, mat: M.grey, base: 0.20, breakage: 0.16, tint: 0.58, flatTop: true });
+      // 单坡屋顶：从 -z 的高处向 +z 落下（另一半已经塌掉，所以不做对称山墙）
+      const slope = Math.atan2(1.15, D);
+      this.box(f, M.roofRust, 0, H + 0.62, 0, W + 0.55, 0.10, Math.hypot(D, 1.15) + 0.3, {
+        rx: slope, collide: false, sdf: false, color: 0x8a5a48,
+      });
+      // 塌落的一片压在屋面上
+      this.box(f, M.roofRust, 0.4, H + 0.30, 2.0, W * 0.7, 0.09, 2.2, {
+        rx: slope + 0.22, ry: 0.06, collide: false, sdf: false, color: 0x7d5344,
+      });
+      // 塌下来的梁
+      for (let i = 0; i < 3; i++) {
+        this.box(f, M.greyDark, -2.2 + i * 2.1, 0.55 + i * 0.16, -0.6 + i * 0.5, 4.4, 0.13, 0.15, {
+          rz: 0.16 - i * 0.1, ry: i * 0.3, collide: false, color: 0x8c7c64,
+        });
+      }
+      // 草垛
+      for (let i = 0; i < 4; i++) {
+        this.box(f, M.hay, 2.2, 0.48 + i * 0.52, 1.2, 1.5, 0.55, 1.0, { ry: 0.1 * i, color: 0x6f6a52 });
+      }
+    }
+
+    // 村井（简易手压泵）
+    {
+      const px = 24.0, pz = 63.2;
+      const gy = terrainHeight(px, pz);
+      const f = new Frame(px, gy, pz, 0.4);
+      this.footprints.push({ x: px, z: pz, r: 1.8 });
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        this.box(f, M.stone, Math.cos(a) * 0.72, 0.3, Math.sin(a) * 0.72, 0.26, 0.6, 0.34, { ry: -a, sdfColor: 0x5f5b53 });
+      }
+      this.collider(f.wx(0, 0), f.wy(0.3), f.wz(0, 0), 0.9, 0.3, 0.9, 0);
+      this.box(f, M.rust, 0, 0.62, 0, 0.10, 1.1, 0.10);
+      this.box(f, M.rust, 0.22, 1.10, 0, 0.42, 0.08, 0.08);
+      this.box(f, M.rust, -0.10, 1.00, 0, 0.06, 0.6, 0.06, { rx: 0.4 });
+    }
+
+    // 栅栏、柴堆、杂物
+    this.fence(15.2, 65.0, 15.2, 74.5, { lean: 0.26 });
+    this.fence(22.5, 57.0, 30.0, 55.6, { lean: 0.18 });
+    this.barrel(16.4, 66.5);
+    this.barrel(23.1, 70.2, true);
+    {
+      // 柴堆
+      const f = new Frame(17.2, terrainHeight(17.2, 69.0), 69.0, 0.3);
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 5 - (r > 1 ? 1 : 0); c++) {
+          this.box(f, M.grey, -1.0 + c * 0.27, 0.16 + r * 0.26, 0, 0.22, 0.24, 1.6, { ry: 0.03 * c, color: 0x9a8a70 });
+        }
+      }
+    }
+
+    // 容器：贴墙摆放，正面朝屋内（留出 1.2 m 以上的站立空间）
+    put(f1, 'crate', -2.20, 1.30, Math.PI / 2);
+    put(f1, 'wardrobe', 2.22, 0.90, -Math.PI / 2);
+    put(f1, 'drawers', -2.20, -1.30, Math.PI / 2);
+    put(f2, 'filecab', -1.92, 0.35, Math.PI / 2);
+    put(f2, 'drawers', 1.92, -0.95, -Math.PI / 2);
+    put(f2, 'backpack', 1.30, 1.35, Math.PI * 0.8);
+    put(f3, 'wardrobe', -1.98, 0.55, Math.PI / 2);
+    put(f3, 'crate', 1.92, 1.15, -Math.PI / 2 + 0.3);
+    put(f3, 'backpack', -1.55, 1.60, Math.PI * 0.85);
+  }
+
+  /** B 区：森林营地（庇护棚 + 两顶帐篷 + 火塘 + 物资） */
+  buildCamp() {
+    const M = this.mats;
+    // 庇护棚
+    {
+      const px = 34.4, pz = -54.0, rot = 0.35;
+      const gy = terrainHeight(px, pz);
+      const f = new Frame(px, gy, pz, rot);
+      this.footprints.push({ x: px, z: pz, r: 4.4 });
+      const W = 3.6, D = 2.8;
+      // 四根立柱（都落地，不浮空）
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const h = sz < 0 ? 2.3 : 1.55;
+          this.box(f, M.grey, sx * (W / 2 - 0.1), h / 2, sz * (D / 2 - 0.1), 0.14, h, 0.14, { color: 0x8f8272 });
+        }
+      }
+      // 单坡顶（帆布 + 两根横梁）
+      this.box(f, M.grey, 0, 2.24, -D / 2 + 0.1, W, 0.10, 0.13, { collide: false });
+      this.box(f, M.grey, 0, 1.50, D / 2 - 0.1, W, 0.10, 0.13, { collide: false });
+      const slope = Math.atan2(0.75, D);
+      this.box(f, M.canvas, 0, 1.90, 0, W + 0.25, 0.04, Math.hypot(D, 0.75) + 0.16, {
+        rx: slope, collide: false, sdf: false, color: 0x62675a,
+      });
+      // 顶上的脊梁 + 拉绳，让棚顶不像是"悬空的一块板"
+      this.box(f, M.grey, 0, 2.26, -D / 2 + 0.1, W + 0.3, 0.09, 0.10, { collide: false, color: 0x7d7263 });
+      for (const s of [-1, 1]) {
+        this.box(f, M.dark, s * (W / 2 - 0.1), 2.16, -D / 2 - 0.35, 0.03, 0.03, 0.9, { rx: -0.5, collide: false, sdf: false });
+      }
+      // 背风侧挡板
+      this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: 1.6, thick: 0.06, mat: M.grey, base: 0.0, breakage: 0.16, tint: 0.52 });
+      // 睡铺
+      this.box(f, M.hay, 0.4, 0.16, -0.4, 1.9, 0.28, 1.5, { color: 0xb0a06a });
+      this.box(f, M.canvas, 0.4, 0.36, -0.4, 1.7, 0.10, 1.3, { color: 0x6d6f5f });
+      // 棚下物资
+      this.addContainerAt('crate', f.wx(-1.05, 0.75), f.wz(-1.05, 0.75), f.y + 0.01, f.rot + 0.5, 'B-camp');
+      this.addContainerAt('toolbox', f.wx(1.15, 0.85), f.wz(1.15, 0.85), f.y + 0.01, f.rot - 0.7, 'B-camp');
+    }
+    // 两顶 A 字形帐篷
+    const tent = (px, pz, rot, len, wid, h) => {
+      const gy = terrainHeight(px, pz);
+      const f = new Frame(px, gy, pz, rot);
+      this.footprints.push({ x: px, z: pz, r: Math.max(len, wid) * 0.7 + 0.6 });
+      const slope = Math.atan2(h, wid / 2);
+      for (const s of [-1, 1]) {
+        this.box(f, M.canvas, 0, h / 2, s * wid / 4, len, 0.035, Math.hypot(wid / 2, h) + 0.05, {
+          rx: s * slope, collide: false, sdf: false, color: s > 0 ? 0x8e957f : 0x767d6b,
+        });
+      }
+      // 前后封口（后封死，前留口）
+      this.box(f, M.canvas, 0, h * 0.42, -len / 2, wid * 0.92, h * 0.84, 0.03, { collide: false, sdf: false, color: 0x6e7464 });
+      this.collider(f.wx(0, 0), f.wy(h * 0.5), f.wz(0, 0), wid * 0.42, h * 0.5, len * 0.42, rot);
+      // 撑杆 + 脊布
+      this.box(f, M.grey, 0, h / 2, 0, 0.06, h, 0.06, { collide: false, color: 0x7d7263 });
+      this.box(f, M.canvas, 0, h - 0.03, 0, len + 0.06, 0.04, 0.09, { collide: false, sdf: false, color: 0x666c5c });
+    };
+    tent(37.4, -51.9, 0.9, 2.5, 1.9, 1.35);
+    tent(32.2, -56.4, -0.7, 2.3, 1.7, 1.25);
+
+    // 火塘
+    {
+      const px = 35.2, pz = -52.9;
+      const gy = terrainHeight(px, pz);
+      const rng = mulberry32(9137);
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + rng() * 0.2;
+        const g = makeRockGeo(rng, 1);
+        const m = new THREE.Mesh(g, M.rockDark);
+        const s = 0.16 + rng() * 0.10;
+        m.scale.set(s * 1.2, s, s);
+        m.position.set(px + Math.cos(a) * 0.62, terrainHeight(px + Math.cos(a) * 0.62, pz + Math.sin(a) * 0.62) + s * 0.5, pz + Math.sin(a) * 0.62);
+        m.rotation.y = rng() * 6.28;
+        m.castShadow = true; m.receiveShadow = true;
+        this.root.add(m);
+      }
+      // 灰烬 + 炭 + 三角架
+      this.box(new Frame(px, gy, pz, 0), M.dark, 0, 0.03, 0, 1.0, 0.06, 1.0, { collide: false, sdf: false });
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.7;
+        this.box(new Frame(px, gy, pz, 0), M.greyDark, Math.cos(a) * 0.16, 0.13, Math.sin(a) * 0.16,
+          0.62, 0.09, 0.09, { ry: a, rz: 0.2, collide: false, color: 0x3a332c });
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        this.box(new Frame(px, gy, pz, 0), M.rust, Math.cos(a) * 0.34, 0.55, Math.sin(a) * 0.34,
+          0.05, 1.1, 0.05, { rz: Math.cos(a) * 0.28, rx: -Math.sin(a) * 0.28, collide: false });
+      }
+      this.box(new Frame(px, gy, pz, 0), M.rust, 0, 1.06, 0, 0.06, 0.06, 0.06, { collide: false });
+    }
+
+    // 圆木坐凳
+    {
+      const f = new Frame(37.0, terrainHeight(37.0, -54.6), -54.6, 0.2);
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 2.2, 10, 1), M.bark);
+      log.rotation.z = Math.PI / 2;
+      log.position.set(f.x, f.y + 0.24, f.z);
+      log.rotation.y = 0.35;
+      log.castShadow = true; log.receiveShadow = true;
+      this.root.add(log);
+      this.collider(f.x, f.y + 0.24, f.z, 1.1, 0.24, 0.28, 0.35);
+    }
+
+    // 营地物资（避开帐篷的碰撞体，全部留出可站立空间）
+    this.addContainer('backpack', 35.1, -50.8, 2.6, 'B-camp');
+    this.addContainer('backpack', 30.9, -53.3, -0.8, 'B-camp');
+    this.addContainer('drawers', 37.3, -55.5, -1.2, 'B-camp');
+  }
+
+  /** C 区：工业废弃区（混凝土台基 + 钢架车间 + 设备/管道/木箱） */
+  buildWorkshop() {
+    const M = this.mats;
+    const px = 59.5, pz = 3.6, rot = -0.34;
+    const gy = terrainHeight(px, pz);
+    const f = new Frame(px, gy, pz, rot);
+    const W = 9.2, D = 6.4, H = 3.5;
+    this.footprints.push({ x: px, z: pz, r: 7.4 });
+    this.footprints.push({ x: f.wx(0, 4.6), z: f.wz(0, 4.6), r: 4.4 });
+
+    // 混凝土台基（顶面 +0.12，坡地上埋深，不悬空）
+    this.box(f, M.concrete, 0, -0.9, 0, W + 1.0, 2.0, D + 1.0, { sdfColor: 0x7c7d78 });
+    this.box(f, M.concreteDark, 0, 0.12, 0, W, 0.10, D, { collide: false, sdf: false });
+    // 台基边缘破损
+    for (let i = 0; i < 5; i++) {
+      this.box(f, M.stoneBig, -W / 2 - 0.2 + i * 1.7, 0.16, D / 2 + 0.4, 0.7, 0.18, 0.6, {
+        ry: i * 0.4, collide: false, sdf: false, color: 0x8d8e88,
+      });
+    }
+
+    // 钢柱 6 根（H 型用三片拼）
+    const colY = H / 2 + 0.17;
+    const cols = [[-W / 2 + 0.4, -D / 2 + 0.4], [W / 2 - 0.4, -D / 2 + 0.4], [-W / 2 + 0.4, D / 2 - 0.4],
+      [W / 2 - 0.4, D / 2 - 0.4], [0, -D / 2 + 0.4], [0, D / 2 - 0.4]];
+    for (const [cx, cz] of cols) {
+      this.box(f, M.steel, cx, colY, cz, 0.16, H, 0.30, { color: 0x6b737a });
+      this.box(f, M.steel, cx, colY, cz, 0.30, H, 0.16, { collide: false, color: 0x6b737a });
+      this.box(f, M.steel, cx, 0.24, cz, 0.34, 0.22, 0.34, { collide: false, color: 0x585f66 });
+    }
+    // 屋架 + 檩条
+    for (const cz of [-D / 2 + 0.4, 0, D / 2 - 0.4]) {
+      this.box(f, M.steel, 0, H + 0.30, cz, W, 0.14, 0.14, { collide: false, color: 0x6b737a });
+    }
+    for (let i = 0; i < 6; i++) {
+      this.box(f, M.steel, -W / 2 + 0.6 + i * 1.6, H + 0.42, 0, 0.10, 0.10, D, { collide: false, color: 0x6b737a });
+    }
+    // 屋面铁皮（西半边塌了）
+    for (let i = 0; i < 3; i++) {
+      this.box(f, M.roofRust, W / 2 - 1.2 - i * 2.0, H + 0.52, 0, 1.95, 0.06, D + 0.5, {
+        rz: -0.03 * i, collide: false, sdf: false, color: 0x7f6a5c,
+      });
+    }
+    // 倒塌的一片屋面斜靠在台基上
+    this.box(f, M.roofRust, -W / 2 - 1.4, 0.85, D / 2 + 1.2, 3.4, 0.07, 2.6, {
+      rx: -0.28, rz: 0.62, collide: false, sdf: false, color: 0x82695a,
+    });
+    // 墙：只在北、东两面残余波纹铁皮
+    for (let i = 0; i < 5; i++) {
+      this.box(f, M.roofRust, -W / 2 + 0.9 + i * 1.85, 1.75 + 0.17, -D / 2 + 0.28, 1.80, 3.0, 0.07, {
+        ry: 0.02 * i, color: 0x77705f,
+      });
+    }
+    for (let i = 0; i < 3; i++) {
+      this.box(f, M.roofRust, W / 2 - 0.28, 1.75 + 0.17, -D / 2 + 1.1 + i * 1.85, 0.07, 3.0, 1.80, { color: 0x7a7263 });
+    }
+
+    // 工作台（容器会放在台面上）
+    {
+      const tw = 3.0;
+      this.box(f, M.grey, -2.0, 0.98, -D / 2 + 1.0, tw, 0.09, 1.0, { color: 0x8b7f6b });
+      for (const lx of [-2.0 - tw / 2 + 0.2, -2.0 + tw / 2 - 0.2]) {
+        for (const lz of [-D / 2 + 0.6, -D / 2 + 1.4]) {
+          this.box(f, M.steel, lx, 0.54, lz, 0.08, 0.88, 0.08, { collide: false, color: 0x5c6369 });
+        }
+      }
+      // 台钳
+      this.box(f, M.rust, -2.6, 1.10, -D / 2 + 1.0, 0.26, 0.18, 0.22, { color: 0x7d5f4c });
+      // 工具箱会放在 1.03 高度
+    }
+    // 机器残骸
+    {
+      this.box(f, M.rust, 1.6, 0.75, -1.2, 1.8, 1.2, 1.3, { color: 0x7a5c4a });
+      this.box(f, M.steel, 1.6, 1.45, -1.2, 1.2, 0.2, 0.9, { collide: false, color: 0x6a6f74 });
+      this.box(f, M.dark, 1.6, 0.30, 0.9, 0.3, 0.3, 3.4, { collide: false, sdf: false });
+      this.box(f, M.rust, 3.2, 1.9, 0.2, 0.24, 3.2, 0.24, { color: 0x6f5a4a });
+    }
+    // 管道堆
+    for (let i = 0; i < 4; i++) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.2, 10, 1), M.rust);
+      p.rotation.z = Math.PI / 2;
+      p.rotation.y = rot + 0.2 * i;
+      p.position.set(f.wx(-3.4 + i * 0.02, 2.2 + i * 0.30), f.wy(0.30 + (i > 1 ? 0.26 : 0)), f.wz(-3.4 + i * 0.02, 2.2 + i * 0.30));
+      p.castShadow = true; p.receiveShadow = true;
+      this.root.add(p);
+    }
+    // 车间里两盏吊灯（屋顶下），免得整间黑成一块
+    for (const [lx, lz] of [[-2.2, -0.8], [2.2, 0.6]]) {
+      const pl = new THREE.PointLight(0xffd7a8, 7.0, 11.0, 2.0);
+      pl.position.set(f.wx(lx, lz), f.wy(H - 0.5), f.wz(lx, lz));
+      this.root.add(pl);
+      this.vis(f, M.dark, lx, H - 0.42, lz, 0.03, 0.5, 0.03);
+      this.vis(f, M.rust, lx, H - 0.72, lz, 0.30, 0.14, 0.30);
+    }
+
+    // 木托盘 + 油桶 + 电缆盘
+    this.box(f, M.greyDark, 3.4, 0.32, 2.2, 1.2, 0.16, 1.2, { ry: 0.2, color: 0x8a7a63 });
+    this.box(f, M.greyDark, 3.4, 0.50, 2.2, 1.2, 0.16, 1.2, { ry: -0.1, color: 0x8a7a63 });
+    this.barrel(f.wx(2.6, 1.9), f.wz(2.6, 1.9));
+    this.barrel(f.wx(3.3, 1.2), f.wz(3.3, 1.2), true);
+    {
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.5, 14, 1), M.greyDark);
+      drum.rotation.z = Math.PI / 2;
+      drum.position.set(f.wx(-3.6, 2.4), f.wy(0.62), f.wz(-3.6, 2.4));
+      drum.castShadow = true; drum.receiveShadow = true;
+      this.root.add(drum);
+      this.collider(f.wx(-3.6, 2.4), f.wy(0.62), f.wz(-3.6, 2.4), 0.26, 0.62, 0.62, rot);
+    }
+
+    // 容器：工具箱在工作台上、工业储物柜、文件柜、大物资箱
+    this.addContainerAt('toolbox', f.wx(-2.4, -D / 2 + 1.0), f.wz(-2.4, -D / 2 + 1.0), f.wy(1.03), rot + 0.1, 'C-industry');
+    this.addContainerAt('toolbox', f.wx(-1.2, -D / 2 + 1.05), f.wz(-1.2, -D / 2 + 1.05), f.wy(1.03), rot - 0.2, 'C-industry');
+    this.addContainer('locker', f.wx(3.9, -2.4), f.wz(3.9, -2.4), rot + Math.PI, 'C-industry');
+    this.addContainer('locker', f.wx(4.9, -2.4), f.wz(4.9, -2.4), rot + Math.PI, 'C-industry');
+    this.addContainer('filecab', f.wx(-4.0, -2.5), f.wz(-4.0, -2.5), rot, 'C-industry');
+    this.addContainer('bigcrate', f.wx(0.2, 1.8), f.wz(0.2, 1.8), rot + 0.5, 'C-industry');
+    this.addContainer('bigcrate', f.wx(-1.6, 2.4), f.wz(-1.6, 2.4), rot - 0.3, 'C-industry');
+    this.addContainer('crate', f.wx(-3.2, 0.6), f.wz(-3.2, 0.6), rot + 1.2, 'C-industry');
+    this.addContainer('backpack', f.wx(-4.2, 0.2), f.wz(-4.2, 0.2), rot - 1.0, 'C-industry');
+
+    // 厂区外围：铁丝网柱 + 废料堆
+    this.fence(56.0, 12.6, 66.5, 10.2, { lean: 0.3 });
+    this.fence(52.4, -1.2, 52.0, 8.4, { lean: 0.22 });
+  }
+
+  /** D 区：地堡主室隔出设备间（复用现有地下空间，不新开挖） */
+  buildEquipRoom() {
+    const M = this.mats;
+    const bi = bunkerInfo();
+    const fl = bi.floor;
+    const f = new Frame(BUNKER.x, fl, BUNKER.z, BUNKER.rot);
+    const y0 = 0.06;              // 地坪面
+    const wallH = 2.15;
+    // 隔墙：lz = -4.7，门洞留在 lx 0.35..1.45
+    const segs = [[-3.05, 0.35], [1.45, 2.65]];
+    for (const [a, b] of segs) {
+      this.box(f, M.concrete, (a + b) / 2, y0 + wallH / 2, -4.7, b - a, wallH, 0.16, {
+        collide: true, sdfColor: 0x6c6d68, color: 0xbfc0ba,
+      });
+    }
+    // 门楣
+    this.box(f, M.concrete, 0.9, y0 + wallH - 0.20, -4.7, 1.10, 0.40, 0.16, {
+      collide: false, sdfColor: 0x6c6d68, color: 0xb6b7b1,
+    });
+    // 设备间内的管线与架子
+    this.box(f, M.steel, -1.2, y0 + 1.9, -6.6, 3.2, 0.10, 0.10, { collide: false, color: 0x5f666c });
+    for (let i = 0; i < 3; i++) {
+      this.box(f, M.rust, -2.6 + i * 0.7, y0 + 1.2, -7.4, 0.12, 2.1, 0.12, { color: 0x6f5a4a });
+    }
+    this.box(f, M.steel, -1.4, y0 + 1.36, -7.4, 3.4, 0.06, 0.55, { color: 0x6a7178 });
+    // 配电柜（视觉）
+    this.box(f, M.steel, 2.1, y0 + 0.85, -7.3, 0.9, 1.7, 0.5, { color: 0x6b7178 });
+    this.box(f, M.dark, 2.1, y0 + 1.15, -7.02, 0.6, 0.8, 0.04, { collide: false, sdf: false });
+
+    // 容器（放在地下室里，标高用地堡地坪）
+    this.addContainerAt('locker', f.wx(-2.5, -6.0), f.wz(-2.5, -6.0), fl + y0 + 0.02, BUNKER.rot + Math.PI / 2, 'D-bunker');
+    this.addContainerAt('bigcrate', f.wx(1.8, -6.3), f.wz(1.8, -6.3), fl + y0 + 0.02, BUNKER.rot - 0.4, 'D-bunker');
+    this.addContainerAt('toolbox', f.wx(0.6, -5.2), f.wz(0.6, -5.2), fl + y0 + 0.02, BUNKER.rot + 0.8, 'D-bunker');
+    this.addContainerAt('filecab', f.wx(-0.4, -2.6), f.wz(-0.4, -2.6), fl + y0 + 0.02, BUNKER.rot + Math.PI, 'D-bunker');
+    this.addContainerAt('crate', f.wx(2.2, -2.9), f.wz(2.2, -2.9), fl + y0 + 0.02, BUNKER.rot - 1.2, 'D-bunker');
+  }
+
+  /** E 区：道路两端的路标、石堆、路障（过渡自然） */
+  buildRoadProps() {
+    const M = this.mats;
+    const post = (x, z, rot, boards = 2) => {
+      const y = terrainHeight(x, z);
+      const f = new Frame(x, y, z, rot);
+      this.box(f, M.grey, 0, 1.15, 0, 0.13, 2.3, 0.13, { color: 0x7e7264 });
+      for (let i = 0; i < boards; i++) {
+        this.box(f, M.grey, 0.32, 2.02 - i * 0.42, 0, 1.05, 0.24, 0.05, { ry: -0.4 + i * 0.8, collide: false, color: 0x9b8d78 });
+      }
+    };
+    post(27.4, 34.6, 0.9, 2);
+    post(31.0, 60.6, -0.5, 2);
+    post(45.4, 47.4, 1.6, 1);
+    post(34.2, -33.0, 0.2, 2);
+    post(58.6, 12.8, -1.1, 1);
+
+    // 石堆（路缘碎石，压住道路与荒地的过渡）
+    const rng = mulberry32(778211);
+    const cairn = (x, z, n = 5) => {
+      for (let i = 0; i < n; i++) {
+        const g = makeRockGeo(rng, 1);
+        const m = new THREE.Mesh(g, M.rockDark);
+        const s = 0.20 + rng() * 0.26;
+        const ox = (rng() - 0.5) * 1.5, oz = (rng() - 0.5) * 1.5;
+        m.scale.set(s * (1 + rng() * 0.4), s * 0.7, s * (1 + rng() * 0.4));
+        m.position.set(x + ox, terrainHeight(x + ox, z + oz) + s * 0.35, z + oz);
+        m.rotation.set(rng() * 0.3, rng() * 6.28, rng() * 0.3);
+        m.castShadow = true; m.receiveShadow = true;
+        this.root.add(m);
+      }
+    };
+    cairn(29.0, 41.5); cairn(30.6, 55.2); cairn(43.2, 51.6); cairn(35.4, 59.0);
+    cairn(48.2, 45.0); cairn(66.8, 25.0); cairn(35.0, -37.0); cairn(31.2, -48.0);
+
+    // 倒塌的板车（村庄路口）
+    {
+      const x = 25.0, z = 58.2, y = terrainHeight(x, z);
+      const f = new Frame(x, y, z, 1.1);
+      this.box(f, M.greyDark, 0, 0.42, 0, 1.9, 0.12, 1.1, { rz: 0.10, color: 0x8a7a63 });
+      this.box(f, M.greyDark, -0.6, 0.66, 0.5, 1.6, 0.09, 0.10, { rz: 0.2, collide: false });
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 6, 14), M.greyDark);
+      wheel.position.set(f.wx(0.9, -0.5), f.wy(0.44), f.wz(0.9, -0.5));
+      wheel.rotation.set(0.2, 0.3, 1.35);
+      wheel.castShadow = true;
+      this.root.add(wheel);
+    }
+  }
+
+  /** 总装：所有新增区域（必须在 buildTrees 之前调用，让树避开） */
+  buildExpansion() {
+    this.buildVillage();
+    this.buildCamp();
+    this.buildWorkshop();
+    this.buildEquipRoom();
+    this.buildRoadProps();
+
+    // 原有建筑附近补几件容器（让主村也有搜刮点）
+    this.addContainer('crate', -16.6, -9.4, 0.7, 'core');
+    this.addContainer('crate', -17.6, -10.2, 2.3, 'core');
+    this.addContainer('toolbox', 19.4, 6.2, -0.5, 'core');
+    this.addContainer('drawers', 14.6, 10.4, 1.9, 'core');
+    this.addContainer('wardrobe', 15.2, 6.6, 2.6, 'core');
+    this.addContainer('filecab', 3.0, -28.4, 0.8, 'core');
+    this.addContainer('backpack', 2.6, -26.0, -0.9, 'core');
+    return this;
+  }
+
   buildTrees(count = 130) {
     const rng = this.rng;
     const M = this.mats;
@@ -1210,6 +1786,10 @@ export class World {
     this.buildBunker();
     onProgress && onProgress(0.46);
 
+    // 第五批扩建：废弃村庄 / 森林营地 / 工业废弃区 / 地下设备间 / 道路过渡
+    this.buildExpansion();
+    onProgress && onProgress(0.52);
+
     // 栅栏
     this.fence(-30, -22, -8, -6, { lean: 0.2 });
     this.fence(-8, -6, 2, 2);
@@ -1264,6 +1844,11 @@ export class World {
     onProgress && onProgress(0.8);
     // 战斗/水边杂物
     this.fence(-52, -30, -44, -14, { lean: 0.35 });
+
+    // 容器（必须在 SDF 烘焙之前建好，反射里才能看到）
+    this.containers = new ContainerManager(this.scene, this);
+    for (const spot of this.containerSpots) this.containers.add(spot);
+    this.containers.load();
 
     // 提交所有实例化批次
     for (const [key, b] of this.batches) {

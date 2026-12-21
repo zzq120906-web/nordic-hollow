@@ -87,8 +87,12 @@
         <span class="lbl">体力</span><span id="stamina-num">100</span>
       </div>
     </div>
-    <div class="keys-hint">WASD 移动 · Shift 奔跑 · C 蹲 · Z 趴 · Space 跳跃/翻越 · P 暂停 · Tab 设置</div>
+    <div class="keys-hint">WASD 移动 · Shift 奔跑 · C 蹲 · Z 趴 · Space 跳跃/翻越 · F 搜刮 · P 暂停 · Tab 设置</div>
   </div>
+  <div id="interact" hidden>
+    <span class="ik">F</span><span id="interact-text">搜索</span>
+  </div>
+  <div id="interact-bar" hidden><i></i></div>
   <div id="perf-note"></div>
 </div>
 
@@ -152,7 +156,7 @@
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
     var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=c76b05bc';
+    var APP = './src/app.min.js?v=1232a60e';
     var TOTAL_FALLBACK = 655316;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
@@ -199,7 +203,7 @@
     }, 100000);
   })();
 </script>
-<script type="module" src="./src/app.min.js?v=c76b05bc"
+<script type="module" src="./src/app.min.js?v=1232a60e"
         onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>

@@ -211,7 +211,7 @@ export function makePine(rng, height = 12) {
   const coreH = height * 0.64;
   const coreY = height * 0.18;
   const coreR = maxR * 0.60;
-  const core = new THREE.ConeGeometry(coreR, coreH, 18, 7, false);
+  const core = new THREE.ConeGeometry(coreR, coreH, 26, 10, false);
   {
     const p = core.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -219,7 +219,7 @@ export function makePine(rng, height = 12) {
       const r = Math.hypot(x, z);
       if (r < 1e-4) continue;
       const a = Math.atan2(z, x);
-      const k = 1 + 0.24 * Math.sin(a * 3.0 + yy * 1.6) + 0.13 * Math.sin(a * 7.0 - yy * 2.3);
+      const k = 1 + 0.17 * Math.sin(a * 3.0 + yy * 1.6) + 0.09 * Math.sin(a * 7.0 - yy * 2.3);
       p.setXYZ(i, x * k, yy + Math.sin(a * 4.0 + yy * 2.0) * coreH * 0.012, z * k);
     }
     core.computeVertexNormals();
@@ -261,8 +261,8 @@ export function makePine(rng, height = 12) {
       ];
       for (const sg of seg) {
         // 单张卡别超过 ~0.8 m，否则近看就是一块绿色硬纸板
-        const cw = Math.min(0.80, len * (sg.w + rng() * 0.07));
-        const chh = 0.32 + len * sg.h * 1.05;
+        const cw = Math.min(0.62, len * (sg.w + rng() * 0.07));
+        const chh = 0.28 + len * sg.h * 0.92;
         const px = bx0 + dirX * len * sg.t;
         const py = ly - len * droop * sg.t;
         const pz = bz0 + dirZ * len * sg.t;

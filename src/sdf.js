@@ -400,7 +400,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         vec3 reflCol;
         vec3 skRaw = skySample(refl);
         float skLum = dot(skRaw, vec3(0.299, 0.587, 0.114));
-        vec3 skyDim = mix(skRaw, vec3(skLum), 0.34) * vec3(0.46, 0.53, 0.64);
+        vec3 skyDim = mix(skRaw, vec3(skLum), 0.22) * vec3(0.62, 0.70, 0.84);
         if (th > 0.0) {
           // 命中真实几何（树/建筑/岸）：清晰的镜面反射
           vec3 n2 = sdfNormal(hitP);
@@ -410,11 +410,11 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
           // 体素代理的「竖直面」几乎都是地形落差的假坡度，照着它渲会在地平线附近
           // 切出一块带直边的亮斑：这类不可靠命中直接淡回天空
           float vert = 1.0 - smoothstep(0.28, 0.72, abs(n2.y));
-          reflCol = mix(reflCol, skyDim, vert * 0.85);
+          reflCol = mix(reflCol, skyDim, vert * 0.60);
           // 粗糙水面：混一点天空，打散硬接缝
-          reflCol = mix(reflCol, skyDim, 0.22);
+          reflCol = mix(reflCol, skyDim, 0.14);
           float f = 1.0 - exp(-pow(uFogDensity * th * 1.35, 2.0));
-          reflCol = mix(reflCol, uFogColor * 0.72, clamp(f * 0.55, 0.0, 0.42));
+          reflCol = mix(reflCol, uFogColor * 0.72, clamp(f * 0.40, 0.0, 0.26));
           // 掠射角下远处命中/未命中的边界会沿体素格切出一条硬线：按命中距离软过渡到天空
           reflCol = mix(skyDim, reflCol, smoothstep(30.0, 7.0, th));
         } else {
@@ -431,10 +431,10 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         // 去饱和 + 亮度上限 + 底色回拉，把这种块面压成均匀的水面
         {
           float rl2 = dot(reflCol, vec3(0.299, 0.587, 0.114));
-          reflCol = mix(vec3(rl2), reflCol, 0.40);
-          reflCol = reflCol / (1.0 + max(reflCol - 0.26, 0.0) * 1.5);
+          reflCol = mix(vec3(rl2), reflCol, 0.92);
+          reflCol = reflCol / (1.0 + max(reflCol - 0.44, 0.0) * 0.55);
         }
-        reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.20);
+        reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.03);
 
         // 折射：按水深估算水底颜色（避免体素代理造成的色带）
         float dn = clamp(depth, 0.0, 6.0);
@@ -457,9 +457,9 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         // 浅水反射弱化：岸边水浅、直接看得到泥底，镜面感本来就弱
         float shallowK = smoothstep(0.02, 0.62, depth);
         F *= shallowK;
-        vec3 col = mix(waterCol, reflCol, clamp(F * 1.18, 0.0, 0.74)) + sunSpec * F * 0.8;
+        vec3 col = mix(waterCol, reflCol, clamp(F * 1.3, 0.0, 0.93)) + sunSpec * F * 0.9;
         // 始终保留一点水体本色，掠射角的天空反射不会切成一条亮带
-        col = mix(col, waterCol, 0.28);
+        col = mix(col, waterCol, 0.10);
 
         // 浅滩：靠近岸线时把水色混向"湿泥"，让水陆交界是一条渐变的湿痕
         float shallow = 1.0 - smoothstep(0.0, 0.85, depN);

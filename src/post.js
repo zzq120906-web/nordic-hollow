@@ -400,7 +400,7 @@ export class PostFX {
 
     // 3) 泛光
     this.brightMat.uniforms.tSrc.value = src;
-    this.brightMat.uniforms.uThreshold.value = params.bloomThreshold ?? 1.1;
+    this.brightMat.uniforms.uThreshold.value = params.bloomThreshold ?? 1.32;
     this.blit(this.brightMat, this.bloomA[0]);
     // 1/2 模糊
     this.blurMat.uniforms.uTexel.value.set(1 / this.bloomA[0].width, 1 / this.bloomA[0].height);
@@ -428,7 +428,7 @@ export class PostFX {
     u.uAO.value = aoTex ? (params.aoAmount ?? 1.0) : 0.0;
     u.uAODebug.value = params.aoDebug ? 1.0 : 0.0;
     u.uExposure.value = params.exposure ?? 1.0;
-    u.uBloom.value = params.bloom ?? 0.3;
+    u.uBloom.value = params.bloom ?? 0.24;
     u.uVignette.value = params.vignette ?? 0.28;
     u.uGrain.value = params.grain ?? 0.005;
     u.uUnder.value = params.under ?? 0.0;
