@@ -396,7 +396,7 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
         vec3 refl = reflect(-V, N);
         if (refl.y < 0.02) refl.y = 0.02;
         vec3 hitP;
-        float th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 78.0, hitP);
+        float th = traceRay(vWPos + vec3(0.0, 0.02, 0.0), refl, 88.0, hitP);
         vec3 reflCol;
         vec3 skRaw = skySample(refl);
         float skLum = dot(skRaw, vec3(0.299, 0.587, 0.114));
@@ -410,13 +410,13 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
           // 体素代理的「竖直面」几乎都是地形落差的假坡度，照着它渲会在地平线附近
           // 切出一块带直边的亮斑：这类不可靠命中直接淡回天空
           float vert = 1.0 - smoothstep(0.28, 0.72, abs(n2.y));
-          reflCol = mix(reflCol, skyDim, vert * 0.60);
+          reflCol = mix(reflCol, skyDim, vert * 0.34);
           // 粗糙水面：混一点天空，打散硬接缝
-          reflCol = mix(reflCol, skyDim, 0.14);
+          reflCol = mix(reflCol, skyDim, 0.10);
           float f = 1.0 - exp(-pow(uFogDensity * th * 1.35, 2.0));
           reflCol = mix(reflCol, uFogColor * 0.72, clamp(f * 0.40, 0.0, 0.26));
           // 掠射角下远处命中/未命中的边界会沿体素格切出一条硬线：按命中距离软过渡到天空
-          reflCol = mix(skyDim, reflCol, smoothstep(30.0, 7.0, th));
+          reflCol = mix(skyDim, reflCol, smoothstep(96.0, 22.0, th));
         } else {
           reflCol = skyDim;
         }

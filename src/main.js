@@ -12,10 +12,10 @@ import { Particles } from './utils.js';
    ===================================================================== */
 
 const TIERS = {
-  low: { label: '低', pixelRatio: 0.66, shadowSize: 1024, grassCount: 9000, grassRadius: 28, sdfRes: 160, waterSteps: 18, taa: false, bloom: 0.22, shadows: true, ssao: false },
+  low: { label: '低', pixelRatio: 0.58, shadowSize: 768, grassCount: 5000, grassRadius: 24, sdfRes: 112, waterSteps: 10, taa: false, bloom: 0.20, shadows: true, ssao: false },
   medium: { label: '中', pixelRatio: 0.80, shadowSize: 2048, grassCount: 20000, grassRadius: 36, sdfRes: 200, waterSteps: 26, taa: true, bloom: 0.28, shadows: true, ssao: true },
   high: { label: '高', pixelRatio: 0.95, shadowSize: 3072, grassCount: 32000, grassRadius: 42, sdfRes: 240, waterSteps: 32, taa: true, bloom: 0.30, shadows: true, ssao: true },
-  ultra: { label: '极致', pixelRatio: 1.15, shadowSize: 4096, grassCount: 44000, grassRadius: 48, sdfRes: 280, waterSteps: 38, taa: true, bloom: 0.32, shadows: true, ssao: true },
+  ultra: { label: '极致', pixelRatio: 1.15, shadowSize: 4096, grassCount: 44000, grassRadius: 48, sdfRes: 280, waterSteps: 40, taa: true, bloom: 0.32, shadows: true, ssao: true },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -124,9 +124,11 @@ function setPaused(p) {
   document.body.classList.toggle('paused', p);
 }
 
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent)
+  || Math.min(window.screen.width, window.screen.height) < 620;
+
 async function init() {
-  const isMobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent)
-    || Math.min(window.screen.width, window.screen.height) < 620;
+  const isMobile = IS_MOBILE;
   const saved = store.get('nr.tier');
   const qp = new URLSearchParams(location.search);
   const forceTier = qp.get('tier');
@@ -324,9 +326,11 @@ async function init() {
 /* ---------------- 尺寸 ---------------- */
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const pr = state.quality.pixelRatio * dpr;
+  // 移动端封顶 1.0：以前 dpr=3 的手机会按 1.32 倍分辨率渲染，帧率直接砍半
+  const pr = Math.min(state.quality.pixelRatio * dpr, IS_MOBILE ? 1.0 : 2.0);
   const w = Math.floor(window.innerWidth * pr);
   const h = Math.floor(window.innerHeight * pr);
+  renderer.setPixelRatio(1);
   renderer.setSize(w, h, false);
   canvas.style.width = window.innerWidth + 'px';
   canvas.style.height = window.innerHeight + 'px';
@@ -595,8 +599,7 @@ function setQuality(tier) {
   syncTierUI();
   // 能即时生效的先立刻生效，用户不必等页面重载就能看见变化
   try {
-    const pr = Math.min(window.devicePixelRatio || 1, next.pixelRatio);
-    if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); resize(); }
+    resize();
     if (sky && sky.sun) sky.sun.shadow.mapSize.set(next.shadowSize, next.shadowSize);
   } catch (e) {}
   const note = $('perf-note');

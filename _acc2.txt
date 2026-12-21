@@ -1,0 +1,46 @@
+ROAD 0 main w=2.6 | wet 47 [[-62,-46,-0.33],[-61.2,-45.4,-0.46],[-60.4,-44.8,-0.57],[-59.6,-44.2,-0.75],[-58.8,-43.6,-0.93],[-58,-43,-1.01]] | fp 25 [[-29,-18.7],[-28.2,-18],[-27.5,-17.3],[-26.7,-16.7],[-26,-16],[-26,-16]] | steep 0 []
+ROAD 1 secondary w=1.95 | wet 0 [] | fp 16 [[30.5,58.8],[30,59.6],[29.5,60.4],[29,61.2],[28.5,62],[28,62.8]] | steep 0 []
+ROAD 2 secondary w=1.85 | wet 0 [] | fp 0 [] | steep 0 []
+ROAD 3 secondary w=1.85 | wet 0 [] | fp 37 [[8,4],[8,4],[8.6,3.2],[9.2,2.5],[9.8,1.7],[10.5,0.9]] | steep 0 []
+ROAD 4 trail w=1.15 | wet 0 [] | fp 4 [[21,13],[21.4,13.9],[21.7,14.8],[22.1,15.7]] | steep 0 []
+ROAD 5 trail w=1.1 | wet 0 [] | fp 3 [[30.9,-58.2],[31.8,-58.4],[32.7,-58.5]] | steep 0 []
+ROAD 6 secondary w=1.75 | wet 0 [] | fp 6 [[32.6,59.1],[31.9,59.7],[31.1,60.3],[30.4,60.9],[29.7,61.4],[29,62]] | steep 0 []
+ROAD 7 trail w=1.1 | wet 0 [] | fp 18 [[22,72],[24.5,70.5],[25.3,70],[26.2,69.5],[27,69],[27.8,68.5]] | steep 0 []
+CONT count 35
+C A-village-crate-1 A-village y 1.68 h 1.35 dy 0.33 fp true roadD 6.2
+C A-village-wardrobe-2 A-village y 1.68 h 1.35 dy 0.33 fp true roadD 7.92
+C A-village-drawers-3 A-village y 1.68 h 1.35 dy 0.33 fp true roadD 8.66
+C A-village-filecab-4 A-village y 3.56 h 3.23 dy 0.33 fp true roadD 2.1
+C A-village-drawers-5 A-village y 3.56 h 3.23 dy 0.33 fp true roadD 1.7
+C A-village-backpack-6 A-village y 3.56 h 3.23 dy 0.33 fp true roadD 1.25
+C A-village-wardrobe-7 A-village y 3.81 h 3.48 dy 0.33 fp true roadD 3.25
+C A-village-crate-8 A-village y 3.81 h 3.48 dy 0.33 fp true roadD 3.98
+C A-village-backpack-9 A-village y 3.81 h 3.48 dy 0.33 fp true roadD 2.13
+C B-camp-crate-10 B-camp y 1.03 h 0.91 dy 0.12 fp true roadD 1.88
+C B-camp-toolbox-11 B-camp y 1.03 h 1.01 dy 0.02 fp true roadD 4.08
+C B-camp-backpack-12 B-camp y 0.92 h 0.91 dy 0.01 fp true roadD 2.43
+C B-camp-backpack-13 B-camp y 0.96 h 0.95 dy 0.01 fp true roadD 0.63
+C B-camp-drawers-14 B-camp y 1.04 h 1.03 dy 0.01 fp true roadD 3.88
+C C-industry-toolbox-15 C-industry y 2.98 h 1.87 dy 1.11 fp true roadD 45.23
+C C-industry-toolbox-16 C-industry y 2.98 h 1.95 dy 1.03 fp true roadD 45.56
+C C-industry-locker-17 C-industry y 2.5 h 2.49 dy 0.01 fp true roadD 47.39
+C C-industry-locker-18 C-industry y 2.68 h 2.67 dy 0.01 fp true roadD 47.7
+C C-industry-filecab-19 C-industry y 1.68 h 1.67 dy 0.01 fp true roadD 45.01
+C C-industry-bigcrate-20 C-industry y 1.96 h 1.95 dy 0.01 fp true roadD 6.76
+C C-industry-bigcrate-21 C-industry y 1.98 h 1.97 dy 0.01 fp true roadD 8.26
+C C-industry-crate-22 C-industry y 1.74 h 1.73 dy 0.01 fp true roadD 42.32
+C C-industry-backpack-23 C-industry y 1.7 h 1.69 dy 0.01 fp true roadD 42.38
+C D-bunker-locker-24 D-bunker y -2.79 h 5.76 dy -8.55 fp true roadD 84.86
+C D-bunker-bigcrate-25 D-bunker y -2.79 h 5.17 dy -7.96 fp true roadD 84.68
+C D-bunker-toolbox-26 D-bunker y -2.79 h 5.31 dy -8.1 fp true roadD 83.72
+C D-bunker-filecab-27 D-bunker y -2.79 h 4.65 dy -7.44 fp true roadD 81.25
+C D-bunker-crate-28 D-bunker y -2.79 h 4.19 dy -6.98 fp true roadD 81.25
+C core-crate-29 core y 0.93 h 0.92 dy 0.01 fp true roadD 2.37
+C core-crate-30 core y 0.93 h 0.92 dy 0.01 fp true roadD 2.18
+C core-toolbox-31 core y 1.07 h 1.06 dy 0.01 fp true roadD 10.28
+C core-drawers-32 core y 1.1 h 1.09 dy 0.01 fp true roadD 9.12
+C core-wardrobe-33 core y 1.05 h 1.04 dy 0.01 fp true roadD 7.25
+C core-filecab-34 core y 0.94 h 0.93 dy 0.01 fp true roadD 23.24
+C core-backpack-35 core y 1.11 h 1.1 dy 0.01 fp true roadD 22.24
+PERF 30.0 calls 251 tris 1789936
+ERRS none

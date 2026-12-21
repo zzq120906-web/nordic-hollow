@@ -210,8 +210,8 @@ export function makePine(rng, height = 12) {
   // 内芯：位移过的封闭锥（表面打碎，近看不再是几块大三角）
   const coreH = height * 0.64;
   const coreY = height * 0.18;
-  const coreR = maxR * 0.60;
-  const core = new THREE.ConeGeometry(coreR, coreH, 22, 8, false);
+  const coreR = maxR * 0.46;
+  const core = new THREE.ConeGeometry(coreR, coreH, 30, 10, false);
   {
     const p = core.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -261,7 +261,7 @@ export function makePine(rng, height = 12) {
       ];
       for (const sg of seg) {
         // 单张卡别超过 ~0.8 m，否则近看就是一块绿色硬纸板
-        const cw = Math.min(0.62, len * (sg.w + rng() * 0.07));
+        const cw = Math.min(0.52, len * (sg.w + rng() * 0.07));
         const chh = 0.28 + len * sg.h * 0.92;
         const px = bx0 + dirX * len * sg.t;
         const py = ly - len * droop * sg.t;
@@ -276,7 +276,7 @@ export function makePine(rng, height = 12) {
             new THREE.Vector3(px + (rng() - 0.5) * 0.12, py + (rng() - 0.5) * 0.1, pz + (rng() - 0.5) * 0.12),
             qq, new THREE.Vector3(1, 1, 1)
           );
-          const k = ci === 3 ? 0.72 : (ci === 2 ? 0.84 : 1.0);
+          const k = ci === 3 ? 0.76 : (ci === 2 ? 0.88 : 1.0);
           cardParts.push(cardGeo(cw * k, chh * k, mm));
         }
       }

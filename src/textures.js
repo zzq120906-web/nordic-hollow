@@ -261,19 +261,28 @@ export function texPlaster() {
   return build('plaster', 384, (u, v, p) => {
     const n = pfbm(u * 6, v * 6, 5, 8, 0.55);
     const fine = pfbm(u * 24, v * 24, 3, 32, 0.5);
+    // 修补色块 + 抹刀纹：近看墙面有起伏，不是一张纯色板
+    const patch = pfbm(u * 1.7 + 5, v * 1.9 + 2, 4, 8, 0.58) * 0.5 + 0.5;
+    const trowel = pfbm(u * 44 + 11, v * 5.5, 3, 64, 0.5);
+    // 竖向雨痕：从檐下/窗台往下拖的水渍
+    const streak = smoothstep(0.42, 0.86, pfbm(u * 26, v * 2.4, 3, 8, 0.55) * 0.5 + 0.5);
+    const drip = streak * smoothstep(0.18, 0.95, v) * 0.20;
+    // 墙脚返潮/泥点：越靠下越脏
+    const skirt = (1 - smoothstep(0.0, 0.34, v)) * 0.34;
     // 裂缝
     const crack = Math.abs(pfbm(u * 9 + 4, v * 9 + 2, 5, 8, 0.6));
     const crackMask = smoothstep(0.022, 0.0, crack) * smoothstep(0.0, 0.25, u) * smoothstep(1.0, 0.75, u)
       * smoothstep(0.42, 0.72, pfbm(u * 1.7 + 9, v * 1.7, 3, 8, 0.55) * 0.5 + 0.5);
     // 水渍：柔和过渡，不要边缘生硬的花斑
     const stain = smoothstep(0.30, 1.0, pfbm(u * 2.4, v * 2.8, 4, 8, 0.62) * 0.5 + 0.5) * smoothstep(0.45, 1.0, v) * 0.55;
-    const base = 0.60 + n * 0.045 + fine * 0.03;
-    p.r = base * (1 - stain * 0.22) * (1 - crackMask * 0.35);
-    p.g = base * 0.975 * (1 - stain * 0.21) * (1 - crackMask * 0.35);
-    p.b = base * 0.93 * (1 - stain * 0.19) * (1 - crackMask * 0.35);
-    p.h = 0.5 + n * 0.12 + fine * 0.06 - crackMask * 0.45;
-    p.rough = 0.88 - n * 0.06;
-  }, { normalStrength: 2.6 });
+    const base = 0.615 + n * 0.115 + fine * 0.05 + trowel * 0.02 + (patch - 0.5) * 0.055;
+    const dirt = (1 - stain * 0.30) * (1 - crackMask * 0.45) * (1 - drip) * (1 - skirt * 0.60);
+    p.r = base * dirt;
+    p.g = base * 0.972 * dirt;
+    p.b = base * 0.915 * dirt * (1 - skirt * 0.10);
+    p.h = 0.5 + n * 0.22 + fine * 0.11 + trowel * 0.05 - crackMask * 0.50;
+    p.rough = 0.90 - n * 0.10;
+  }, { normalStrength: 4.2 });
 }
 
 /** 锈蚀瓦楞铁皮屋顶 */

@@ -60,6 +60,11 @@ export class World {
     M.plinth = triMaterial('stone', 0.42, { roughness: 1.0, color: 0x6f6a61 });
     M.stoneBig = triMaterial('stone', 0.16, { roughness: 1.0 });
     M.plaster = triMaterial('plaster', 0.34, { roughness: 0.95 });
+    // 檐底望板：带一点自发光，仰视时不至于纯黑
+    M.soffit = new THREE.MeshStandardMaterial({
+      color: 0x6b5a46, roughness: 0.96, metalness: 0.0,
+      emissive: new THREE.Color(0x241c14), emissiveIntensity: 1.0,
+    });
     M.roofRust = triMaterial('roof', 0.42, { roughness: 0.85, metalness: 0.25 });
     M.roofTile = triMaterial('roof', 0.70, { roughness: 0.9, metalness: 0.15, color: 0x6d7076 });
     // 村舍的板岩/水泥瓦屋顶：哑光、偏冷灰，不会渲成一片死黑
@@ -848,7 +853,7 @@ export class World {
   rockField(count) {
     const rng = this.rng;
     // 细分级别从 2 提到 3：石头有真正的棱面和裂痕，不再是低模"圆块"
-    const variants = [0, 1, 2, 3].map(() => makeRockGeo(rng, 3));
+    const variants = [0, 1, 2, 3].map((i) => makeRockGeo(rng, i === 0 ? 4 : 3));
     const mats = [this.mats.rock, this.mats.rockBig, this.mats.rock, this.mats.rockBig];
     const batches = variants.map((g, i) => new Batch(g, mats[i], { castShadow: true, receiveShadow: true, color: true }));
     const ROCK_M = { x: [2.9, 2.7, 3.1, 2.8], z: [2.6, 2.9, 2.7, 3.0] };   // 各变体在 XZ 上的实际半径（makeRockGeo 后≈1）
@@ -1250,6 +1255,13 @@ export class World {
     this.gableWall(f, 'x', -D / 2 + 0.03, W - 0.04, RH, plinth + H, M.plaster, { steps: 14, thick: 0.30 });
     this.gableWall(f, 'x', D / 2 - 0.03, W - 0.04, RH, plinth + H, M.plaster, { steps: 14, thick: 0.30 });
     this.gableRoof(f, W, D, plinth + H, RH, o.roofMat || M.roofSlate, o.roofColor ?? 0xd8dcdf);
+    // 檐底望板：把屋檐出挑的底面从"纯黑洞"变成能看见的木望板
+    for (const sx2 of [-1, 1]) {
+      this.vis(f, M.soffit, 0, plinth + H + 0.02, sx2 * (D / 2 + 0.16), W + 0.42, 0.05, 0.62);
+    }
+    for (const sx2 of [-1, 1]) {
+      this.vis(f, M.soffit, sx2 * (W / 2 + 0.16), plinth + H + 0.02, 0, 0.62, 0.05, D + 0.42);
+    }
     // 顶部木天花：仰视不再直接看到天/黑洞
     this.vis(f, M.grey, 0, plinth + H - 0.07, 0, W - 0.16, 0.07, D - 0.16, { color: 0x4a3c2e });
     // 室内一点暖光（破屋里也不至于全黑）
@@ -1727,8 +1739,9 @@ export class World {
       if (w.h < WATER_LEVEL + 0.6) continue;
       if (w.slope > 0.55) continue;
       if (w.road > 0.15) continue;
-      if (this.nearWires(x, z, 3.0)) continue;      // 树干不再穿过电线/横担
-      if (this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r)) continue;
+      if (this.nearWires(x, z, 5.4)) continue;      // 树冠半径也要让开电线，枝卡不再穿线
+      if (this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r + 1.4)) continue;
+      if (this._treePts && this._treePts.some((q) => Math.hypot(x - q[0], z - q[1]) < 3.4)) continue;
       const y = w.h - 0.15;
       const s = 0.7 + rng() * 0.7;
       const m = new THREE.Matrix4();
@@ -1742,6 +1755,8 @@ export class World {
         const b = pineBatches[Math.floor(rng() * pineBatches.length)];
         b.trunk.add(m); b.needles.add(m); if (b.cards) b.cards.add(m);
       }
+      if (!this._treePts) this._treePts = [];
+      this._treePts.push([x, z]);
       this.colliders.push({ cx: x, cz: z, yaw: 0, hx: 0.30 * s, hz: 0.30 * s, minY: y, maxY: y + 12 * s, step: false });
       this.sdf.addCyl(x, z, x + 0.1, z, y, y + 11 * s, 0.28 * s, 0.12 * s, 0x4a4030);
       if (!isBirch) this.sdf.addCyl(x, z, x, z, y + 2.2 * s, y + 8.5 * s, 2.4 * s, 0.7 * s, 0x27301f);
