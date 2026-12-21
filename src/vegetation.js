@@ -261,7 +261,7 @@ export function makePine(rng, height = 12) {
       ];
       for (const sg of seg) {
         // 单张卡别超过 ~0.8 m，否则近看就是一块绿色硬纸板
-        const cw = Math.min(0.52, len * (sg.w + rng() * 0.07));
+        const cw = Math.min(0.44, len * (sg.w + rng() * 0.07));
         const chh = 0.28 + len * sg.h * 0.92;
         const px = bx0 + dirX * len * sg.t;
         const py = ly - len * droop * sg.t;
@@ -543,7 +543,8 @@ export class Reeds {
       const z = center.z + Math.sin(a) * r;
       const w = surfaceWeights(x, z);
       const dh = w.h - WATER_LEVEL;
-      if (dh < -0.55 || dh > 0.30) continue;
+      // 只在岸线附近长，别长到水面以下从水里钻出来（一堆黄秆子穿出水面的元凶）
+      if (dh < -0.06 || dh > 0.26) continue;
       if (this.blocked(x, z)) continue;
       const h = 0.85 + rng() * 0.85;
       e.set(0, rng() * Math.PI * 2, (rng() - 0.5) * 0.12);

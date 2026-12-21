@@ -249,6 +249,11 @@ export class Player {
       running = false; this.running = false;
     }
     if (this.vault) maxSpeed = 0;
+    // 探头（Q/E）时重心偏出身体：移动速度压到 45%，也不许跑
+    if (Math.abs(input.lean || 0) > 0.05) {
+      maxSpeed = Math.min(maxSpeed, P.walkSpeed * 0.45);
+      running = false; this.running = false;
+    }
 
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);

@@ -1,0 +1,3 @@
+shot s1
+shot s2
+shot s3

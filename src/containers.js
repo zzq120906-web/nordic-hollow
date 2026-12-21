@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeos } from './utils.js';
 import { triMaterial } from './materials.js';
+import { terrainHeight } from './terrain.js';
 
 /* =====================================================================
    可交互搜刮容器系统
@@ -312,6 +313,46 @@ export class Container {
     this.size = { w: size[0], h: size[1], d: size[2] };
     this.reach = this.spec.reach;
 
+    /* ---- 自动摆位：不要嵌进墙/道具里，也不要陷进地里 ----
+       1) 与其它碰撞盒重叠 → 沿穿透最浅的方向推出去，反复迭代到干净
+       2) 户外（贴地）容器 → 用四角地形最高点当基面，避免半只箱子埋进坡里 */
+    const self = this;
+    const hw0 = this.size.w / 2 + 0.04, hd0 = this.size.d / 2 + 0.04;
+    const cols = mgr.world.colliders;
+    for (let it = 0; it < 16; it++) {
+      let moved = false;
+      for (const o of cols) {
+        if (o.cid === self.id) continue;
+        if (o.maxY <= this.y + 0.08 || o.minY >= this.y + this.size.h - 0.08) continue;
+        const c = Math.cos(o.yaw), s = Math.sin(o.yaw);
+        const dx = this.x - o.cx, dz = this.z - o.cz;
+        const lx = dx * c - dz * s, lz = dx * s + dz * c;
+        const penX = (o.hx + hw0) - Math.abs(lx);
+        const penZ = (o.hz + hd0) - Math.abs(lz);
+        if (penX <= 0 || penZ <= 0) continue;
+        if (penX < penZ) {
+          const p = (penX + 0.05) * (lx >= 0 ? 1 : -1);
+          this.x += p * c; this.z += -p * s;
+        } else {
+          const p = (penZ + 0.05) * (lz >= 0 ? 1 : -1);
+          this.x += p * s; this.z += p * c;
+        }
+        moved = true;
+        break;
+      }
+      if (!moved) break;
+    }
+    if (spot.snap !== false) {
+      let hMax = -1e9;
+      for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+        const lx = ax * hw0, lz = az * hd0;
+        const wx = this.x + lx * c + lz * s, wz = this.z - lx * s + lz * c;
+        hMax = Math.max(hMax, terrainHeight(wx, wz));
+      }
+      this.y = hMax + 0.012;
+    }
+
     const grp = new THREE.Group();
     grp.position.set(this.x, this.y, this.z);
     grp.rotation.y = this.yaw;
@@ -503,19 +544,11 @@ export class ContainerManager {
     return c;
   }
 
-  /** 读档：把存档状态盖回模型（在全部容器创建完之后调用一次） */
+  /** 刷新即重置：容器状态不做跨刷新持久化。
+      刷新浏览器 → 所有容器回到未搜索（这是用户明确要的"刷新"语义）。 */
   load() {
-    let data = null;
-    try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; }
-    if (!data || data.v !== 1 || !data.c) return 0;
-    let n = 0;
-    for (const c of this.list) {
-      const st = data.c[c.id];
-      if (!st) continue;
-      c.applyState(st);
-      n++;
-    }
-    return n;
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    return 0;
   }
 
   save(force = false) {
@@ -613,26 +646,6 @@ export class ContainerManager {
     // 交互目标每帧算一次（30 个容器的开销很小）
     const t = this.pick(player, camera);
     if (t !== this.target) this.target = t;
-    // 容器刷新：搜过的箱子过一段时间会重新"装满"（本阶段内部仍为空，
-    // 但状态回到未搜索，可以再次搜）。玩家离得远才刷，避免当面跳变。
-    this._rt = (this._rt || 0) + dt;
-    if (this._rt > 1.0) {
-      this._rt = 0;
-      const now = Date.now();
-      let changed = false;
-      for (const c of this.list) {
-        if (c.search !== 'SEARCHED' || !c.searchedAt) continue;
-        if (now - c.searchedAt < REFRESH_MS) continue;
-        if (c === this.target) continue;
-        if (Math.hypot(c.x - px, c.z - pz) < 14) continue;
-        c.search = 'UNSEARCHED';
-        c.open = 'CLOSED';
-        c.searchedAt = 0;
-        for (const p of c.parts) { p.t = 0; p.target = 0; p.searched = false; c.applyPart(p); }
-        changed = true;
-      }
-      if (changed) this.save(true);
-    }
     if (this.saveTimer) {
       this.saveTimer = 0;
       this.save(true);

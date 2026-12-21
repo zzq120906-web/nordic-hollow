@@ -1364,35 +1364,9 @@ function bindUI() {
     });
   }
   applyDrawDistance(100);
-  // 天气自动变化
-  const chk = $('chk-auto-weather');
-  if (chk) {
-    state.autoWeather = localStorage.getItem('nh_autoweather') !== '0';
-    chk.checked = state.autoWeather;
-    chk.addEventListener('change', () => {
-      state.autoWeather = chk.checked;
-      state.weatherTimer = 0;
-      try { localStorage.setItem('nh_autoweather', chk.checked ? '1' : '0'); } catch (e) {}
-    });
-  }
-  // 随机间隔上限（秒）：90 s ~ 滑杆值
-  const rg = $('rng-wdelay');
-  state.weatherMax = Number(localStorage.getItem('nh_wdelay') || 420) || 420;
-  const syncDelayLabel = () => {
-    const hi = Math.round(state.weatherMax);
-    const a = $('wdelay-val'), b = $('wdelay-lbl');
-    if (a) a.textContent = '90–' + hi + ' 秒';
-    if (b) b.textContent = '90–' + hi + ' 秒';
-  };
-  if (rg) {
-    rg.value = String(state.weatherMax);
-    syncDelayLabel();
-    rg.addEventListener('input', () => {
-      state.weatherMax = Number(rg.value) || 420;
-      syncDelayLabel();
-      try { localStorage.setItem('nh_wdelay', String(state.weatherMax)); } catch (e) {}
-    });
-  }
+  // 天气：设置面板里不再有任何天气项，永远是「随机自动变化」，间隔 90–420 秒
+  state.autoWeather = true;
+  state.weatherMax = 420;
   setWeather('clear');
   updateHudVisibility();
 }

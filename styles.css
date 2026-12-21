@@ -47,7 +47,7 @@ body.ready #hud{opacity:1}
 .hud-top-left{position:absolute;top:22px;left:24px}
 
 /* ---------------- 纸质地图（卷起 → 铺开） ---------------- */
-#mapbox{position:relative;width:156px;margin-bottom:12px;pointer-events:none;
+#mapbox{position:relative;width:156px;margin:12px 0 0;pointer-events:none;
   transform-origin:50% 0;filter:drop-shadow(0 10px 18px rgba(0,0,0,.55));
   transition:opacity .45s ease}
 #mapbox.rolled .map-paper{transform:rotateX(-90deg) scaleY(.02);opacity:0}
@@ -294,5 +294,6 @@ body.touch #interact-bar{bottom:196px;width:150px}
   .load-inner h1{font-size:20px}
   #stats b{font-size:18px}
 }
+
 
 

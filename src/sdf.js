@@ -436,7 +436,9 @@ export function createWaterMaterial(sdf, sky, heightTex, opts = {}) {
           float w2 = tn_fbm(vWPos.xz * 4.60 - vec2(uTime * 0.19, uTime * 0.145));
           float w3 = tn_fbm(vWPos.xz * 1.55 + vec2(37.0, -uTime * 0.10));
           float w4 = tn_fbm(vWPos.xz * 4.60 + vec2(-uTime * 0.17, 51.0));
-          N = normalize(N + vec3((w1 - 0.5) * 0.62 + (w2 - 0.5) * 0.34, 0.0, (w3 - 0.5) * 0.62 + (w4 - 0.5) * 0.34) * nearK);
+          float w5 = tn_fbm(vWPos.xz * 9.2 + vec2(uTime * 0.26, -13.0));
+          float w6 = tn_fbm(vWPos.xz * 9.2 + vec2(-21.0, uTime * 0.31));
+          N = normalize(N + vec3((w1 - 0.5) * 0.72 + (w2 - 0.5) * 0.40 + (w5 - 0.5) * 0.20, 0.0, (w3 - 0.5) * 0.72 + (w4 - 0.5) * 0.40 + (w6 - 0.5) * 0.20) * nearK);
         }
 
         float ndv = max(dot(N, V), 0.0);
@@ -497,6 +499,18 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         }
         reflCol = mix(reflCol, vec3(0.105, 0.125, 0.146), 0.03);
 
+        // 远处"树线/岸带"的暗反射：体素代理在掠射角命不中细树干，整片只反射天空
+        // 会让水面像一块蓝板。这里按反射方向的仰角补一层带方位的暗带（完全静态，不闪）。
+        {
+          float az = atan(refl.z, refl.x);
+          float bandN = tn_fbm(vec2(az * 1.6, 4.7)) * 0.6 + tn_fbm(vec2(az * 5.2, 19.0)) * 0.4;
+          float band = smoothstep(0.30, 0.03, refl.y) * (0.45 + 0.55 * bandN);
+          // 用世界坐标噪声抖动这条带，避免"命中岸 / 没命中天空"交界切出一条直线
+          band *= 0.72 + 0.38 * tn_fbm(vWPos.xz * 0.85 + 5.0);
+          vec3 treeRef = vec3(0.052, 0.070, 0.058) * (0.72 + 0.55 * bandN);
+          reflCol = mix(reflCol, treeRef, clamp(band, 0.0, 1.0) * 0.80);
+        }
+
         // 平面镜反射：真实场景倒影（镜像相机另渲一遍，水面按屏幕空间采样）。
         // 体素命中在掠射角切不出清楚的树线，这里用真反射补上；浅水仍以泥底为主。
         if (uReflOn > 0.5) {
@@ -535,6 +549,14 @@ reflCol *= 1.0 - 0.88 * smoothstep(0.40, 0.90, abs(n2.y));
         vec3 col = mix(waterCol, reflCol, clamp(F * 1.3, 0.0, 0.93)) + sunSpec * F * 0.9;
         // 始终保留一点水体本色，掠射角的天空反射不会切成一条亮带
         col = mix(col, waterCol, 0.10);
+
+        // 大尺度水色斑块（风纹 / 水藻 / 云影）：破掉"一整块均匀蓝"的假水感（静态，不闪）
+        {
+          float mc1 = tn_fbm(vWPos.xz * 0.11 + 3.0);
+          float mc2 = tn_fbm(vWPos.xz * 0.37 - 11.0);
+          col *= 0.94 + 0.12 * mc1 + 0.06 * mc2;
+          col = mix(col, col * vec3(0.86, 0.97, 1.05), smoothstep(0.56, 0.95, mc1) * 0.35);
+        }
 
         // 岸边浪花：水陆交界处一圈会动的细白沫，水面不再像一块悬空的玻璃板
         {

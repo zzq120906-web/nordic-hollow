@@ -72,13 +72,13 @@ export class World {
     M.roofSlate = triMaterial('stone', 0.52, { roughness: 0.94, color: 0x7b8085 });
     M.bark = triMaterial('barkPine', 0.9, { roughness: 1.0 });
     M.birch = triMaterial('barkBirch', 0.30, { roughness: 0.9 });
-    M.rock = triMaterial('rock', 0.40, { roughness: 1.0 });
+    M.rock = triMaterial('rock', 0.85, { roughness: 1.0 });
     M.rockBig = triMaterial('rock', 0.22, { roughness: 1.0 });
     M.rockDark = triMaterial('rock', 0.55, { roughness: 1.0, color: 0x8b8a81 });
     M.hay = triMaterial('hay', 0.85, { roughness: 1.0, color: 0xd8c48a });
     M.rust = triMaterial('rust', 0.7, { roughness: 0.9, metalness: 0.4 });
     M.needles = new THREE.MeshStandardMaterial({ color: 0x2b3a24, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide, flatShading: false });
-    M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.28, roughness: 0.95, color: 0x9fbb78 });
+    M.pineCards = plainMaterial('needles', { side: THREE.DoubleSide, alphaTest: 0.19, roughness: 0.95, color: 0x93b06d });
     M.leaves = plainMaterial('leavesGreen', { side: THREE.DoubleSide, alphaTest: 0.20, roughness: 0.90, color: 0xd6e6bd });
     M.glass = new THREE.MeshStandardMaterial({
       color: 0x9db4c2, roughness: 0.10, metalness: 0.0, transparent: true, opacity: 0.50,
@@ -414,11 +414,19 @@ export class World {
     // 脊梁
     this.box(f, M.greyDark, 0, ridgeH, 0, W + 0.3, 0.22, 0.24, { collide: false, sdf: false });
 
-    // 大门框 + 半开的门扇
+    // 门框
     this.box(f, M.greyDark, W / 2, 0.30 + 1.55, -1.62, 0.30, 3.1, 0.16, { collide: false, sdf: false });
     this.box(f, M.greyDark, W / 2, 0.30 + 1.55, 1.62, 0.30, 3.1, 0.16, { collide: false, sdf: false });
     this.box(f, M.greyDark, W / 2, 0.30 + 3.06, 0, 0.30, 0.20, 3.4, { collide: false, sdf: false });
-    this.box(f, M.grey, W / 2 - 1.2, 0.30 + 1.5, 2.0, 0.05, 2.9, 2.6, { ry: 1.05, collide: false, sdf: false });
+    // 双开大门：两扇都向外完全打开、贴着外墙（有厚度、有横板，也不挡门洞）
+    for (const sz of [-1, 1]) {
+      const lz = sz * (1.55 + 0.80);
+      this.box(f, M.grey, W / 2 + 0.15, 0.30 + 1.48, lz, 0.09, 2.90, 1.56, { color: 0x6d6155 });
+      for (let i = 0; i < 4; i++) {
+        this.box(f, M.greyDark, W / 2 + 0.20, 0.62 + i * 0.70, lz, 0.02, 0.10, 1.48, { collide: false, sdf: false });
+      }
+      this.box(f, M.rust, W / 2 + 0.21, 0.30 + 1.45, lz + sz * 0.55, 0.03, 0.09, 0.09, { collide: false, sdf: false });
+    }
 
     // 内部：草料楼板（半侧）
     this.vis(f, M.floor, -W / 4, 3.35, -D / 4 - 0.2, W / 2 - 0.3, 0.09, D / 2 - 0.4);
@@ -499,9 +507,9 @@ export class World {
     this.box(f, M.greyDark, -1.2, 0.30 + 1.18, D / 2, 1.35, 0.10, 0.34, { collide: false, sdf: false });
     this.box(f, M.greyDark, -1.2 - 0.66, 0.30 + 1.18, D / 2, 0.10, 2.35, 0.34, { collide: false, sdf: false });
     this.box(f, M.greyDark, -1.2 + 0.66, 0.30 + 1.18, D / 2, 0.10, 2.35, 0.34, { collide: false, sdf: false });
-    this.box(f, M.grey, -1.2, 0.30 + 1.2, D / 2 + 0.45, 1.12, 2.3, 0.05, { ry: 0.9, rx: 0.06, collide: false, sdf: false });
-    // 上面那扇歪着的假门板已删除：外侧看起来像门却没有任何碰撞，
-    // 进门还要穿过一块悬空木板，摸金时纯属误导。门洞保持敞开。
+    // 一块旧门板斜靠在外墙上（有厚度、有碰撞），门洞本身完全敞开
+    this.box(f, M.grey, -1.2 - 1.16, 0.30 + 1.12, D / 2 + 0.16, 1.02, 2.2, 0.075,
+      { ry: 0.14, rz: 0.02, sdfColor: 0x7c6d59 });
 
     // 山墙（三角形，底部与墙顶对齐）
     const fgBase = 0.30 + wallH;
@@ -1375,12 +1383,16 @@ export class World {
      D 地下设备间（复用现有地堡主室） / E 道路与自然边缘过渡
      ===================================================================== */
 
-  /** 登记一个容器点位（y 由地形自动给出）。tilt=[rx,rz] 只给户外用：
-      室内一律直立（用户明确要求屋里绝不能歪） */
+  /** 登记一个容器点位。y 取脚印范围内最高的地形，避免坡地上半截埋进土里；
+      tilt=[rx,rz] 只给户外用，室内一律直立（用户明确要求屋里绝不能歪） */
   addContainer(type, x, z, yaw, zone, tilt) {
+    let h = terrainHeight(x, z);
+    for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5], [0.36, 0.36], [-0.36, 0.36], [0.36, -0.36], [-0.36, -0.36]]) {
+      h = Math.max(h, terrainHeight(x + dx, z + dz));
+    }
     this.containerSpots.push({
       id: zone + '-' + type + '-' + (this.containerSpots.length + 1),
-      type, x, z, yaw, zone, tilt: tilt || null, y: terrainHeight(x, z) + 0.01,
+      type, x, z, yaw, zone, tilt: tilt || null, y: h + 0.015,
     });
   }
 
@@ -1388,7 +1400,7 @@ export class World {
   addContainerAt(type, x, z, y, yaw, zone) {
     this.containerSpots.push({
       id: zone + '-' + type + '-' + (this.containerSpots.length + 1),
-      type, x, z, yaw, zone, tilt: null, y,
+      type, x, z, yaw, zone, tilt: null, snap: false, y,
     });
   }
 
@@ -1847,6 +1859,13 @@ export class World {
       this.collider(f.wx(-3.6, 2.4), f.wy(0.62), f.wz(-3.6, 2.4), 0.26, 0.62, 0.62, rot);
     }
 
+    // 工作台：这两只工具箱以前直接浮在半空，这里补一张真实台面撑在它们下面
+    this.box(f, M.floor, -1.8, f.wy(0.95), -D / 2 + 1.0, 2.6, 0.12, 0.94, { sdfColor: 0x6a5a48 });
+    for (const bx of [-2.95, -0.65]) {
+      for (const bz of [-D / 2 + 0.62, -D / 2 + 1.38]) {
+        this.box(f, M.grey, bx, f.wy(0.46), bz, 0.10, 0.92, 0.10, { collide: false, sdf: false });
+      }
+    }
     // 容器：工具箱在工作台上、工业储物柜、文件柜、大物资箱
     this.addContainerAt('toolbox', f.wx(-2.4, -D / 2 + 1.0), f.wz(-2.4, -D / 2 + 1.0), f.wy(1.03), rot + 0.1, 'C-industry');
     this.addContainerAt('toolbox', f.wx(-1.2, -D / 2 + 1.05), f.wz(-1.2, -D / 2 + 1.05), f.wy(1.03), rot - 0.2, 'C-industry');
@@ -1996,7 +2015,7 @@ export class World {
       if (w.h < WATER_LEVEL + 0.6) continue;
       if (w.slope > 0.55) continue;
       if (w.road > 0.15) continue;
-      if (this.nearWires(x, z, 5.4)) continue;      // 树冠半径也要让开电线，枝卡不再穿线
+      if (this.nearWires(x, z, 6.6)) continue;      // 树冠半径也要让开电线，枝卡不再穿线
       if (this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r + 1.4)) continue;
       if (this._treePts && this._treePts.some((q) => Math.hypot(x - q[0], z - q[1]) < 3.4)) continue;
       const y = w.h - 0.15;
