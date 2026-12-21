@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 
 /**
  * 平面镜反射（真实渲染一次镜像相机，供水面着色器做屏幕空间采样）

@@ -104,6 +104,8 @@ function buildHeightTexture() {
 const progress = { value: 0 };
 function setProgress(v, text) {
   progress.value = Math.max(progress.value, v);
+  window.__progAt = Date.now();
+  window.__progVal = progress.value;
   const bar = $('bar');
   const label = $('load-text');
   if (bar) bar.style.width = (progress.value * 100).toFixed(1) + '%';

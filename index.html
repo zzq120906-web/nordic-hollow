@@ -156,7 +156,7 @@
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
     var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=f064caaa';
+    var APP = './src/app.min.js?v=46cbc991';
     var TOTAL_FALLBACK = 655316;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
@@ -201,9 +201,26 @@
       if (window.__game || window.__booted) return;
       window.__appBusted('引擎仍在下载（当前网络较慢）· 已等待 100 秒，可点此重试');
     }, 100000);
+    // 卡进度看门狗：进度条 40 秒没有前进（不是慢，是卡住）也给出口
+    var lastP = -1, lastT = Date.now();
+    setInterval(function () {
+      var ld = document.getElementById('loading');
+      if (!ld || ld.classList.contains('done')) return;
+      var v = window.__progVal;
+      if (v !== lastP) { lastP = v; lastT = Date.now(); return; }
+      if (Date.now() - lastT > 40000 && low) {
+        low.hidden = false;
+        low.textContent = '加载似乎卡住了 · 用低画质重进';
+        low.onclick = function (e) {
+          e.stopPropagation();
+          location.replace(location.pathname + '?tier=low&fresh=' + Date.now());
+        };
+        show('进度停滞中：可点下方按钮换低画质重进', window.__progVal || 0.02);
+      }
+    }, 3000);
   })();
 </script>
-<script type="module" src="./src/app.min.js?v=f064caaa"
+<script type="module" src="./src/app.min.js?v=46cbc991"
         onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>
