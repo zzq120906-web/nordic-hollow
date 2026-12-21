@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { SkySystem } from './sky.js';
-import { createTerrain, buildTerrainGrid, gridHeight, terrainHeight, WORLD_SIZE, WATER_LEVEL, surfaceWeights } from './terrain.js';
+import { createTerrain, buildTerrainGrid, gridHeight, terrainHeight, WORLD_SIZE, WATER_LEVEL, surfaceWeights, ROADS, roadInfo } from './terrain.js';
 import { SDFScene } from './sdf.js';
 import { World } from './world.js';
 import { Player, STANCE } from './player.js';
@@ -257,6 +257,16 @@ async function init() {
     hideUI(v) { document.getElementById('loading').style.display = v ? 'none' : ''; },
     tier() { return state.tier; },
     weights(x, z) { return surfaceWeights(x, z); },
+    /* 地图自检接口（验收脚本用） */
+    probe(x, z) {
+      return { h: terrainHeight(x, z), w: surfaceWeights(x, z), road: roadInfo(x, z), fp: world.insideAnyFootprint(x, z, 0) };
+    },
+    roads() { return ROADS; },
+    footprints() { return world.footprints; },
+    contPoints() {
+      const C = world.containers;
+      return C ? C.list.map((c) => ({ id: c.id, type: c.type, zone: c.zone, x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2), yaw: +c.yaw.toFixed(2) })) : [];
+    },
     // 容器自动化测试接口
     containers() {
       const C = world.containers;

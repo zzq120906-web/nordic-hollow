@@ -211,7 +211,7 @@ export function makePine(rng, height = 12) {
   const coreH = height * 0.64;
   const coreY = height * 0.18;
   const coreR = maxR * 0.60;
-  const core = new THREE.ConeGeometry(coreR, coreH, 26, 10, false);
+  const core = new THREE.ConeGeometry(coreR, coreH, 22, 8, false);
   {
     const p = core.attributes.position;
     for (let i = 0; i < p.count; i++) {

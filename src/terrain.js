@@ -33,7 +33,7 @@ export const ROADS = [
   },
   { // 4 小径：农舍背后的小路，抄近道插进南环
     kind: 'trail', w: 1.15,
-    pts: [[17, 8], [22, 18], [27, 28], [28, 38]],
+    pts: [[21, 13], [24.5, 22], [27, 30], [28, 38]],
   },
   { // 5 小径：营地 → 古墓外围
     kind: 'trail', w: 1.10,
@@ -143,8 +143,30 @@ export function terrainHeight(x, z) {
     const k = kx * kt;
     if (k > 0.001) h = h * (1 - k) + Math.min(h, target) * k;
   }
+  // 村舍地坪：把房基周围抹平，门口不再被土坡埋住/堵住
+  if (!padLevels) padInit();
+  for (let i = 0; i < PADS.length; i++) {
+    const p = PADS[i];
+    const pc = Math.cos(p.rot), ps = Math.sin(p.rot);
+    const px = x - p.x, pz = z - p.z;
+    const lx2 = px * pc - pz * ps, lz2 = px * ps + pz * pc;
+    const out = Math.max(Math.abs(lx2) - p.hw, Math.abs(lz2) - p.hd, 0);
+    if (out > PAD_FEATHER) continue;
+    const k = 1 - sstep(0.4, PAD_FEATHER, out);
+    if (k > 0.001) h = h * (1 - k) + padLevels[i] * k;
+  }
   return h;
 }
+
+/** 村舍地坪（用于把房基周围抹平） */
+const PADS = [
+  { x: 20.2, z: 60.0, rot: 1.32, hw: 3.4, hd: 2.8 },
+  { x: 28.6, z: 68.6, rot: 2.52, hw: 3.1, hd: 2.6 },
+  { x: 18.4, z: 73.4, rot: 2.24, hw: 3.2, hd: 2.7 },
+];
+const PAD_FEATHER = 2.9;
+let padLevels = null;
+function padInit() { padLevels = PADS.map((p) => terrainBase(p.x, p.z)); }
 
 /** 未开挖的原始地面高度（用于把墙顶拉到地表） */
 export function terrainNatural(x, z) { return terrainBase(x, z); }

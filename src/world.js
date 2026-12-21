@@ -1173,9 +1173,10 @@ export class World {
    */
   buildCottage(px, pz, rot, o = {}) {
     const M = this.mats;
+    const W = o.w || 5.4, D = o.d || 4.2, H = o.h || 2.55, RH = o.rh || 1.30;
+    // 台基按中心地坪取平（地形已在村舍周围抹平）
     const gy = terrainHeight(px, pz);
     const f = new Frame(px, gy, pz, rot);
-    const W = o.w || 5.4, D = o.d || 4.2, H = o.h || 2.55, RH = o.rh || 1.30;
     const plinth = 0.30;
     this.footprints.push({ x: px, z: pz, r: Math.max(W, D) * 0.62 + 1.5 });
 
@@ -1185,12 +1186,15 @@ export class World {
     // 室内地板
     this.box(f, M.floor, 0, plinth + 0.02, 0, W - 0.12, 0.05, D - 0.12, { collide: false, sdf: false });
 
-    const dw = 1.15, dh = 2.0;
+    const dw = 1.34, dh = 2.18;
     const doorU = o.doorU ?? -0.9;
-    // 前墙（门 + 窗）
-    this.masonryWall(f, 'x', -D / 2, -W / 2, W / 2, plinth, H, 0.30, [
-      { u: doorU, v: plinth + dh / 2, w: dw, h: dh },
-      { u: 1.5, v: 1.55, w: 0.95, h: 0.95 },
+    // 前墙（门 + 窗）；broken 的破屋直接塌掉大半前墙，从缺口走进去
+    const open = o.openFront === true;
+    this.masonryWall(f, 'x', -D / 2, -W / 2, W / 2, plinth, H, 0.30, open ? [
+      { u: 0, v: (H + 0.4) / 2, w: W - 1.5, h: H + 0.6 },
+    ] : [
+      { u: doorU, v: dh / 2, w: dw, h: dh },
+      { u: doorU > 0 ? -1.5 : 1.5, v: 1.55, w: 0.95, h: 0.95 },
     ]);
     // 后墙（两窗，其中一扇打碎）
     this.masonryWall(f, 'x', D / 2, -W / 2, W / 2, plinth, H, 0.30, [
@@ -1201,13 +1205,14 @@ export class World {
     this.masonryWall(f, 'z', -W / 2, -D / 2, D / 2, plinth, H, 0.30, [{ u: 0.4, v: 1.55, w: 0.8, h: 0.9 }]);
     this.masonryWall(f, 'z', W / 2, -D / 2, D / 2, plinth, H, 0.30, []);
 
+    // （室内挡土台见 buildCottage 尾部；此处不放实体，避免堵门）
     // 窗框 / 窗台 / 玻璃（有的碎了）
-    this.windowUnit(f, 'x', -D / 2 - 0.02, 1.5, 1.075, 0.95, 0.95, { broken: o.broken !== false, noSill: true });
+    if (!open) this.windowUnit(f, 'x', -D / 2 - 0.02, doorU > 0 ? -1.5 : 1.5, 1.075, 0.95, 0.95, { broken: o.broken !== false, noSill: true });
     this.windowUnit(f, 'x', D / 2 + 0.02, -1.35, 1.075, 0.9, 0.95, { broken: true, noSill: true });
     this.windowUnit(f, 'x', D / 2 + 0.02, 1.25, 1.075, 0.9, 0.95, { broken: false, noSill: true });
     this.windowUnit(f, 'z', -W / 2 - 0.02, 0.4, 1.10, 0.8, 0.9, { broken: true, noSill: true });
     // 室内侧的窄石窗台（不横穿墙面）
-    for (const [ax, ln, uu, bb] of [['x', -D / 2 + 0.14, 1.5, 1.075], ['x', D / 2 - 0.14, -1.35, 1.075], ['x', D / 2 - 0.14, 1.25, 1.075]]) {
+    for (const [ax, ln, uu, bb] of [['x', -D / 2 + 0.14, doorU > 0 ? -1.5 : 1.5, 1.075], ['x', D / 2 - 0.14, -1.35, 1.075], ['x', D / 2 - 0.14, 1.25, 1.075]]) {
       this.vis(f, M.plinth, uu, bb - 0.09, ln, 1.0, 0.07, 0.24);
     }
 
@@ -1226,6 +1231,21 @@ export class World {
     // 门槛石
     this.box(f, M.plinth, doorU, plinth + 0.03, -D / 2 + 0.06, dw + 0.2, 0.10, 0.5, { color: 0x7d766b });
 
+    // 门口石阶：从门槛逐级向下走到屋外真实地面，每级 0.22 m，最多 12 级
+    {
+      let top = plinth + 0.02;
+      let lz = -D / 2 - 0.24;
+      for (let i = 0; i < 12; i++) {
+        const gx = f.wx(doorU, lz), gz = f.wz(doorU, lz);
+        const g = terrainHeight(gx, gz) - f.y;
+        if (top - g < 0.12) break;                 // 已贴地
+        const hgt = Math.max(0.20, top - g + 0.34); // 一直埋到地下，坡地上不悬空
+        this.box(f, M.plinth, doorU, top - hgt / 2, lz, dw + 0.62, hgt, 0.38, { color: 0x736d62 });
+        top -= 0.22;
+        lz -= 0.36;
+      }
+    }
+
     // 山墙（略微内缩，让屋檐盖住阶梯轮廓）+ 屋顶
     this.gableWall(f, 'x', -D / 2 + 0.03, W - 0.04, RH, plinth + H, M.plaster, { steps: 14, thick: 0.30 });
     this.gableWall(f, 'x', D / 2 - 0.03, W - 0.04, RH, plinth + H, M.plaster, { steps: 14, thick: 0.30 });
@@ -1243,7 +1263,8 @@ export class World {
     this.box(f, M.greyDark, 0.4, plinth + H - 0.35, 0.6, 3.6, 0.14, 0.16, { rz: 0.22, collide: false, color: 0x8a7a63 });
     this.box(f, M.greyDark, -1.6, plinth + 0.9, 1.2, 0.14, 1.8, 0.14, { rx: 0.35, collide: false, color: 0x8a7a63 });
     {
-      const tx = 1.4, tz = -1.5;
+      // 桌子放在门的另一侧，绝不挡门
+      const tx = doorU > 0 ? -1.4 : 1.4, tz = -1.5;
       this.box(f, M.grey, tx, plinth + 0.74, tz, 1.35, 0.07, 0.72, { color: 0x9c8a6e });
       for (const lx of [tx - 0.58, tx + 0.58]) {
         for (const lz of [tz - 0.28, tz + 0.28]) {
@@ -1259,7 +1280,7 @@ export class World {
     const M = this.mats;
     // 街道两侧的三栋房子（都在干燥缓坡上）
     const f1 = this.buildCottage(20.2, 60.0, 1.32, { w: 5.6, d: 4.4, rh: 1.35, doorU: -1.0 });
-    const f2 = this.buildCottage(28.6, 68.6, -0.62, { w: 5.0, d: 4.0, rh: 1.25, doorU: 1.1, broken: true });
+    const f2 = this.buildCottage(28.6, 68.6, 2.52, { w: 5.0, d: 4.0, rh: 1.25, doorU: 1.1, broken: true, openFront: true, door: false });
     const f3 = this.buildCottage(18.4, 73.4, 2.24, { w: 5.2, d: 4.2, rh: 1.30, doorU: -0.7 });
     // 室内地板面（村舍台基 0.30 + 地板 0.03）
     const put = (f, type, lx, lz, ry) => this.addContainerAt(type, f.wx(lx, lz), f.wz(lx, lz), f.y + 0.33, f.rot + ry, 'A-village');
@@ -1267,9 +1288,9 @@ export class World {
     // 村中谷仓残骸（比塌棚大一号，山墙塌了一半）
     {
       const px = 31.5, pz = 64.5, rot = 0.52;
+      const W = 7.0, D = 5.0, H = 3.0;
       const gy = terrainHeight(px, pz);
       const f = new Frame(px, gy, pz, rot);
-      const W = 7.0, D = 5.0, H = 3.0;
       this.footprints.push({ x: px, z: pz, r: 6.0 });
       this.box(f, M.stone, 0, -1.2, 0, W + 0.4, 2.6, D + 0.4, { sdfColor: 0x5a5750 });
       this.box(f, M.floor, 0, 0.20, 0, W - 0.1, 0.06, D - 0.1, { collide: false, sdf: false });
@@ -1334,7 +1355,7 @@ export class World {
     put(f1, 'wardrobe', 2.22, 0.90, -Math.PI / 2);
     put(f1, 'drawers', -2.20, -1.30, Math.PI / 2);
     put(f2, 'filecab', -1.92, 0.35, Math.PI / 2);
-    put(f2, 'drawers', 1.92, -0.95, -Math.PI / 2);
+    put(f2, 'drawers', 1.92, 1.05, -Math.PI / 2);
     put(f2, 'backpack', 1.30, 1.35, Math.PI * 0.8);
     put(f3, 'wardrobe', -1.98, 0.55, Math.PI / 2);
     put(f3, 'crate', 1.92, 1.15, -Math.PI / 2 + 0.3);
