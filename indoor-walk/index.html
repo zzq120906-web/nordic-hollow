@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101416">
+<title>THE SILENT BATHS · 静默浴场</title>
+<style>
+:root{color-scheme:dark;--ink:#e7e2d8;--muted:#a9aaa3;--line:rgba(225,225,210,.2)}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101416;font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);touch-action:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+#grain{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:.12;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E");mix-blend-mode:soft-light}
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse at center,transparent 47%,rgba(3,7,9,.35) 100%)}
+#loading,#start{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 38%,#28302e,#111719 66%,#080b0c);z-index:20;text-align:center;padding:28px}
+.loader{width:min(440px,88vw);padding:34px 28px;border:1px solid rgba(223,217,196,.17);background:rgba(11,16,17,.48);backdrop-filter:blur(12px)}
+.mark{font:600 12px/1.2 Georgia,serif;letter-spacing:.48em;color:#b9a77d}
+.loader h1{font:500 clamp(25px,5vw,42px)/1.1 Georgia,serif;letter-spacing:.12em;margin:17px 0 7px}
+.loader .cn{font-size:12px;letter-spacing:.32em;color:#b6b1a3}
+#loadbar{height:2px;background:rgba(255,255,255,.12);margin:28px 0 12px;overflow:hidden}
+#loadbar i{display:block;height:100%;width:0;background:#c4ad78;transition:width .22s}
+#loadtxt{font-size:12px;color:#d0c8b5;letter-spacing:.08em}
+#loadsub{margin-top:10px;font-size:10px;color:#7f8985;line-height:1.7}
+#start{display:none;background:linear-gradient(90deg,rgba(8,12,13,.76),rgba(8,12,13,.28)),radial-gradient(ellipse at 28% 45%,rgba(190,157,91,.12),transparent 54%);backdrop-filter:blur(2px);z-index:15}
+.start-panel{width:min(580px,90vw);padding:36px 30px;text-align:left;border-left:2px solid #b6a077;background:linear-gradient(90deg,rgba(12,18,19,.82),rgba(12,18,19,.14))}
+.eyebrow{font-size:10px;letter-spacing:.34em;color:#c2ad83}
+.start-panel h2{font:400 clamp(32px,7vw,62px)/1.04 Georgia,serif;margin:14px 0 12px;letter-spacing:.035em}
+.start-panel p{font-size:12px;line-height:1.9;color:#b7b9b2;margin:0 0 23px;max-width:480px}
+#enter{appearance:none;border:1px solid rgba(221,204,165,.62);background:rgba(183,153,98,.14);color:#eee5d3;padding:13px 23px;font-size:12px;letter-spacing:.2em}
+#enter:active{background:rgba(183,153,98,.34)}
+.small-note{font-size:10px!important;color:#828c88!important;margin-top:17px!important}
+#hud{position:fixed;inset:0;z-index:6;pointer-events:none;opacity:0;transition:opacity .5s}
+#hud.visible{opacity:1}
+#brand{position:absolute;top:calc(17px + env(safe-area-inset-top));left:20px;text-shadow:0 1px 8px #000}
+#brand strong{display:block;font:500 12px Georgia,serif;letter-spacing:.22em}
+#brand span{display:block;font-size:9px;letter-spacing:.2em;color:#a6aaa3;margin-top:5px}
+#stats{position:absolute;right:19px;top:calc(17px + env(safe-area-inset-top));text-align:right;text-shadow:0 1px 6px #000;font-size:10px;color:#c4c4ba}
+#stats b{font-weight:500;color:#eee5d3}
+#cross{position:absolute;left:50%;top:50%;width:3px;height:3px;border-radius:50%;background:rgba(232,228,211,.65);box-shadow:0 0 5px #111;transform:translate(-50%,-50%)}
+#loc{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:20px;color:#b7b6ad;font-size:10px;letter-spacing:.14em;text-shadow:0 1px 6px #000}
+#loc:before{content:"";display:inline-block;width:5px;height:5px;background:#c1a676;border-radius:50%;margin:0 8px 1px 0}
+#hint{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));right:20px;font-size:10px;color:#a9aaa3;text-align:right;text-shadow:0 1px 6px #000}
+#gear{pointer-events:auto;position:absolute;right:18px;top:calc(55px + env(safe-area-inset-top));width:34px;height:34px;border:1px solid var(--line);background:rgba(12,17,18,.5);color:#ded8ca;font-size:17px}
+#settings{display:none;position:fixed;right:18px;top:calc(98px + env(safe-area-inset-top));z-index:12;width:min(290px,calc(100vw - 36px));padding:18px;background:rgba(10,15,16,.94);border:1px solid rgba(230,220,195,.2);box-shadow:0 14px 42px #0009;backdrop-filter:blur(14px)}
+#settings.open{display:block}
+.setting-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:.17em;margin-bottom:15px}
+#closeSettings{border:0;background:none;color:#ded8ca;font-size:22px}
+.setting-label{font-size:10px;color:#9ea39d;margin:12px 0 8px}
+.quality{display:flex;gap:6px}
+.quality button,.setting-action{flex:1;padding:8px;border:1px solid #46504b;background:#1a2221;color:#d8d5cb;font-size:10px}
+.quality button.active{border-color:#c2a878;color:#e6d4ae;background:#332d20}
+.setting-action{width:100%;margin-top:8px}
+#touch{display:none;position:fixed;inset:0;z-index:8;pointer-events:none}
+#joy{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom));width:126px;height:126px;border:1px solid rgba(235,231,213,.3);border-radius:50%;background:rgba(10,15,15,.16);pointer-events:auto;touch-action:none}
+#knob{position:absolute;width:48px;height:48px;left:39px;top:39px;border:1px solid rgba(245,238,218,.62);border-radius:50%;background:rgba(196,175,133,.22);box-shadow:0 2px 12px #0005}
+#lookzone{position:absolute;right:0;top:0;width:58%;height:100%;pointer-events:auto;touch-action:none}
+#touchButtons{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:calc(25px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:9px;pointer-events:auto}
+#touchButtons button{width:58px;height:48px;border:1px solid rgba(226,221,203,.3);border-radius:5px;background:rgba(12,18,18,.42);color:#e2ddd1;font-size:11px;backdrop-filter:blur(5px);touch-action:none}
+#touchButtons button.active{background:rgba(182,151,97,.42);border-color:#c4a977}
+#touchButtons .wide{width:68px}
+@media(pointer:coarse),(max-width:800px){#touch{display:block}#hint{display:none}#gear{top:calc(16px + env(safe-area-inset-top));right:17px}#stats{top:calc(58px + env(safe-area-inset-top))}#brand{left:14px}#loc{left:15px}}
+@media(min-width:801px) and (pointer:fine){#touch{display:none}}
+button{cursor:pointer;font-family:inherit}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas><div id="grain"></div><div id="vignette"></div>
+<div id="loading"><div class="loader"><div class="mark">AN EXPLORATION EXPERIENCE</div><h1>THE SILENT BATHS</h1><div class="cn">静 默 浴 场</div><div id="loadbar"><i id="loadprogress"></i></div><div id="loadtxt">正在准备建筑空间…</div><div id="loadsub">程序化 PBR 材质 · 动态阴影 · 潮湿表面反射<br>请等待场景与光照初始化</div></div></div>
+<div id="start"><div class="start-panel"><div class="eyebrow">ABANDONED PUBLIC BATHHOUSE · 1998</div><h2>THE<br>SILENT BATHS</h2><p>一座被遗弃多年的室内浴场。阳光从破损的高窗落进空旷大厅，潮湿的瓷砖、积水、锈蚀金属与旧淋浴间仍保留着这里曾经的痕迹。</p><button id="enter">进入场景　→</button><p class="small-note">桌面：WASD 移动 / 鼠标环视 / Shift 快走 / F 手电筒。<br>手机和平板：左侧摇杆移动，右侧滑动观察，右侧按钮快走与手电筒。</p></div></div>
+<div id="hud"><div id="brand"><strong>THE SILENT BATHS</strong><span>ABANDONED BATHHOUSE · EXPLORATION</span></div><div id="stats"><b id="fps">--</b> FPS<br><span id="qualityTag">HIGH</span></div><div id="cross"></div><div id="loc">主泳池大厅 · 东侧步道</div><div id="hint">WASD 移动　鼠标环视　Shift 快走　F 手电筒</div><button id="gear">⚙</button></div>
+<div id="settings"><div class="setting-head"><span>画面与控制</span><button id="closeSettings">×</button></div><div class="setting-label">渲染质量</div><div class="quality"><button data-quality="low">流畅</button><button data-quality="medium">均衡</button><button data-quality="high" class="active">高</button></div><div class="setting-label">画面选项</div><button class="setting-action" id="fullscreen">切换全屏</button><button class="setting-action" id="lightSwitch">关闭手电筒</button><div class="setting-label">移动</div><div style="font-size:10px;line-height:1.8;color:#aeb1a8">WASD / 摇杆移动 · 鼠标 / 右侧拖动环视<br>Shift / 快走按钮加速 · F 手电筒 · Esc 释放鼠标</div></div>
+<div id="touch"><div id="joy"><div id="knob"></div></div><div id="lookzone"></div><div id="touchButtons"><button id="runBtn" class="wide">快走</button><button id="flashBtn">手电</button></div></div>
+<script type="module">
+import * as THREE from "../vendor/three.module.min.js";
+
+const $=id=>document.getElementById(id);
+const loading=$("loading"), start=$("start"), hud=$("hud"), progress=$("loadprogress"), loadtxt=$("loadtxt");
+const qualityName={low:"LOW",medium:"MEDIUM",high:"HIGH"};
+let quality="high", renderer,scene,camera,clock,waterMat,waterNormal,flashlight,ambientAudio=null;
+let started=false, pointerLocked=false, dragLook=false, lastX=0,lastY=0, yaw=0,pitch=0;
+let joy={x:0,y:0,active:false,id:null}, runTouch=false, flashOn=true, time=0, frames=0,fps=0,lastFps=performance.now(),adaptTimer=0,renderScale=1;
+const keys=Object.create(null), colliders=[];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const v3=(x,y,z)=>new THREE.Vector3(x,y,z);
+const updateProgress=(p,t)=>{progress.style.width=(p*100)+"%";loadtxt.textContent=t;};
+function canvasTexture(draw,size=512,repeatX=1,repeatY=1){const c=document.createElement("canvas");c.width=c.height=size;const ctx=c.getContext("2d");draw(ctx,size);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(repeatX,repeatY);tex.anisotropy=8;return tex;}
+function makeTileTexture(base,colors,seed){let s=seed||1;const rand=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};return canvasTexture((ctx,n)=>{ctx.fillStyle="#252a27";ctx.fillRect(0,0,n,n);const cols=12,rows=12,cell=n/cols;for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let c=colors[Math.floor(rand()*colors.length)];ctx.fillStyle=c;ctx.fillRect(x*cell+2,y*cell+2,cell-4,cell-4);let g=ctx.createLinearGradient(x*cell,y*cell,x*cell+cell,y*cell+cell);g.addColorStop(0,"rgba(255,255,255,"+(0.04+rand()*.08)+")");g.addColorStop(1,"rgba(0,0,0,"+(0.08+rand()*.14)+")");ctx.fillStyle=g;ctx.fillRect(x*cell+2,y*cell+2,cell-4,cell-4);for(let k=0;k<4;k++){ctx.fillStyle="rgba(25,23,19,"+(rand()*.11)+")";ctx.beginPath();ctx.ellipse(x*cell+rand()*cell,y*cell+rand()*cell,rand()*10+1,rand()*5+1,rand()*3,0,Math.PI*2);ctx.fill();}}for(let i=0;i<1600;i++){ctx.fillStyle="rgba(16,18,17,"+(rand()*.2)+")";ctx.fillRect(rand()*n,rand()*n,rand()*3+1,rand()*3+1);}},512,6,7);}
+function makeNoiseTexture(){let s=928374;const rand=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};return canvasTexture((ctx,n)=>{ctx.fillStyle="#777";ctx.fillRect(0,0,n,n);for(let i=0;i<26000;i++){let a=rand()*.22;ctx.fillStyle=rand()>.5?"rgba(255,255,255,"+a+")":"rgba(0,0,0,"+a+")";let r=rand()*5+.4;ctx.fillRect(rand()*n,rand()*n,r,r);}},512,3,3);}
+function makeRippleNormal(){return canvasTexture((ctx,n)=>{ctx.fillStyle="rgb(128,128,255)";ctx.fillRect(0,0,n,n);for(let i=0;i<1500;i++){const x=Math.random()*n,y=Math.random()*n,r=2+Math.random()*16;ctx.strokeStyle="rgba("+(100+Math.random()*55)+","+(100+Math.random()*55)+",255,"+(Math.random()*.36)+")";ctx.lineWidth=.7+Math.random()*1.5;ctx.beginPath();ctx.ellipse(x,y,r,r*(.35+Math.random()*.5),Math.random()*3,0,Math.PI*2);ctx.stroke();}},256,4,8);}
+const dirtNoise=makeNoiseTexture();
+const floorMap=makeTileTexture("#66705e",["#68705e","#777765","#5b665b","#827e68","#666c5e","#565d55"],21);
+const wallMap=makeTileTexture("#536b61",["#405f58","#4c6e62","#58766b","#687c6b","#48675e","#75806b"],98);
+const poolMap=makeTileTexture("#52766e",["#42716a","#47786f","#5a8176","#3d665f","#6a8477"],47);
+const rustMap=canvasTexture((ctx,n)=>{ctx.fillStyle="#674735";ctx.fillRect(0,0,n,n);for(let i=0;i<9000;i++){let a=Math.random()*.38;ctx.fillStyle=Math.random()>.5?"rgba(198,126,65,"+a+")":"rgba(24,24,20,"+a+")";ctx.beginPath();ctx.ellipse(Math.random()*n,Math.random()*n,Math.random()*18+1,Math.random()*7+1,Math.random()*3,0,Math.PI*2);ctx.fill();}},512,1,1);
+const floorMat=new THREE.MeshStandardMaterial({map:floorMap,bumpMap:dirtNoise,bumpScale:.075,roughness:.83,metalness:.02});
+const wallTileMat=new THREE.MeshStandardMaterial({map:wallMap,bumpMap:dirtNoise,bumpScale:.045,roughness:.82,metalness:.02});
+const poolTileMat=new THREE.MeshStandardMaterial({map:poolMap,bumpMap:dirtNoise,bumpScale:.025,roughness:.48,metalness:.03});
+const plasterMat=new THREE.MeshStandardMaterial({color:0x9b9180,map:dirtNoise,bumpMap:dirtNoise,bumpScale:.09,roughness:.96});
+const ceilingMat=new THREE.MeshStandardMaterial({color:0x514d43,map:dirtNoise,bumpMap:dirtNoise,bumpScale:.07,roughness:.96});
+const concreteMat=new THREE.MeshStandardMaterial({color:0x4c514c,map:dirtNoise,bumpMap:dirtNoise,bumpScale:.12,roughness:.92});
+const rustMat=new THREE.MeshStandardMaterial({color:0x76513b,map:rustMap,bumpMap:rustMap,bumpScale:.08,roughness:.7,metalness:.62});
+const ironMat=new THREE.MeshStandardMaterial({color:0x3c4542,metalness:.78,roughness:.49});
+const brassMat=new THREE.MeshStandardMaterial({color:0x98794a,metalness:.72,roughness:.32});
+const woodMat=new THREE.MeshStandardMaterial({color:0x54483a,map:dirtNoise,bumpMap:dirtNoise,bumpScale:.035,roughness:.92});
+const darkWoodMat=new THREE.MeshStandardMaterial({color:0x302e28,map:dirtNoise,bumpMap:dirtNoise,bumpScale:.06,roughness:.91});
+const glassMat=new THREE.MeshPhysicalMaterial({color:0xaec5c7,transparent:true,opacity:.34,roughness:.18,metalness:.04,side:THREE.DoubleSide,depthWrite:false});
+const puddleMat=new THREE.MeshPhysicalMaterial({color:0x263432,transparent:true,opacity:.34,roughness:.17,metalness:.12,clearcoat:.6,clearcoatRoughness:.15,depthWrite:false});
+const shaftMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{tint:{value:new THREE.Color(0xffe2a8)},strength:{value:.12}},vertexShader:"varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",fragmentShader:"varying vec2 vUv;uniform vec3 tint;uniform float strength;void main(){float edge=pow(max(0.0,1.0-abs(vUv.x-.5)*2.0),2.2);float fall=pow(max(0.0,1.0-vUv.y),.7)*.45+.08;float a=edge*fall*strength;gl_FragColor=vec4(tint,a);}"});
+function addBox(x,y,z,w,h,d,mat,opts={}){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=opts.cast!==false;m.receiveShadow=opts.receive!==false;if(opts.rx)m.rotation.x=opts.rx;if(opts.ry)m.rotation.y=opts.ry;if(opts.rz)m.rotation.z=opts.rz;scene.add(m);if(opts.solid)colliders.push({minX:x-w/2-(opts.pad||0),maxX:x+w/2+(opts.pad||0),minZ:z-d/2-(opts.pad||0),maxZ:z+d/2+(opts.pad||0)});return m;}
+function addCylinder(x,y,z,rt,rb,h,mat,segments=12,opts={}){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,segments),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;if(opts.rx)m.rotation.x=opts.rx;if(opts.rz)m.rotation.z=opts.rz;scene.add(m);if(opts.solid)colliders.push({minX:x-Math.max(rt,rb)-.2,maxX:x+Math.max(rt,rb)+.2,minZ:z-Math.max(rt,rb)-.2,maxZ:z+Math.max(rt,rb)+.2});return m;}
+function addBeam(a,b,r,mat){const dir=new THREE.Vector3().subVectors(b,a),len=dir.length();const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,8),mat);mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);return mesh;}
+function addPuddle(x,z,w,d,rot=0){const shape=new THREE.Shape();shape.moveTo(-.5*w,-.12*d);shape.bezierCurveTo(-.62*w,-.54*d,-.18*w,-.58*d,.12*w,-.48*d);shape.bezierCurveTo(.48*w,-.36*d,.61*w,.06*d,.39*w,.38*d);shape.bezierCurveTo(.04*w,.62*d,-.37*w,.48*d,-.5*w,-.12*d);const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape,24),puddleMat);mesh.rotation.x=-Math.PI/2;mesh.rotation.z=rot;mesh.position.set(x,.012,z);mesh.receiveShadow=true;scene.add(mesh);}
+function createWindow(z){const g=new THREE.Group();g.position.set(-17.48,0,z);g.rotation.y=Math.PI/2;scene.add(g);const s=new THREE.Shape();s.moveTo(-1.7,1.32);s.lineTo(1.7,1.32);s.lineTo(1.7,4.72);s.absarc(0,4.72,1.7,0,Math.PI,false);s.lineTo(-1.7,1.32);const glass=new THREE.Mesh(new THREE.ShapeGeometry(s,32),glassMat);g.add(glass);const frameMat=ironMat;const addLocalBox=(x,y,z0,w,h,d,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z0);m.castShadow=true;g.add(m);};addLocalBox(-1.76,3.05,0,.13,3.55,.22,frameMat);addLocalBox(1.76,3.05,0,.13,3.55,.22,frameMat);addLocalBox(0,1.34,0,3.62,.16,.24,frameMat);addLocalBox(0,4.15,0,3.5,.09,.13,frameMat);addLocalBox(0,2.65,0,3.5,.08,.13,frameMat);addLocalBox(0,4.7,0,.075,3.05,.13,frameMat);const arc=new THREE.Mesh(new THREE.TorusGeometry(1.7,.075,8,40,Math.PI),frameMat);arc.position.y=4.72;g.add(arc);for(let k=0;k<2;k++){const x=k===0?-.85:.85;addLocalBox(x,5.35,0,.055,1.05,.12,frameMat);}const ledge=new THREE.Mesh(new THREE.BoxGeometry(3.95,.18,.72),concreteMat);ledge.position.set(0,1.17,.13);ledge.castShadow=true;g.add(ledge);return g;}
+function addWindowShaft(z,offset){const beam=new THREE.Mesh(new THREE.PlaneGeometry(4.4,21),shaftMat);beam.position.set(-11.4,4.0,z+offset);beam.rotation.y=-.26;beam.rotation.z=-.14;scene.add(beam);}
+function createPillar(x,z){addBox(x,.2,z,1.75,.4,1.75,concreteMat);addBox(x,4.25,z,1.12,8.1,1.12,plasterMat,{solid:true,pad:.15});addBox(x,8.45,z,1.7,.45,1.7,concreteMat);addBox(x,.45,z,1.55,.5,1.55,wallTileMat);}
+function makeShowerHead(x,y,z){addBox(x,y,z,.12,.18,.12,ironMat);addBeam(v3(x,y,z),v3(x+.48,y,z),.045,rustMat);addCylinder(x+.58,y,z,.19,.19,.075,ironMat,20,{rx:Math.PI/2});for(let i=0;i<6;i++)addCylinder(x+.5+(i%3)*.07,y-.11,z+Math.floor(i/3)*.07,.012,.012,.06,brassMat,6);}
+function createShowerWing(){// East annex: changing / shower rooms and service office
+  addBox(26, -.34,0,16,.65,44,concreteMat);
+  addBox(34,4.7,0,.75,9.4,44,wallTileMat,{solid:true});
+  addBox(26,4.7,22,16,9.4,.75,wallTileMat,{solid:true});
+  addBox(26,4.7,-22,16,9.4,.75,wallTileMat,{solid:true});
+  addBox(18.45,4.5,20, .7,9,4,wallTileMat,{solid:true});
+  addBox(18.45,4.5,-20,.7,9,14,wallTileMat,{solid:true});
+  addBox(18.45,8.55,-4.8, .7,1.1,16,concreteMat);
+  // tiled wainscot and aged upper plaster
+  addBox(26,1.75,21.58,15.2,3.5,.12,wallTileMat);
+  addBox(26,6.15,21.58,15.2,5.2,.12,plasterMat);
+  addBox(26,1.75,-21.58,15.2,3.5,.12,wallTileMat);
+  addBox(26,6.15,-21.58,15.2,5.2,.12,plasterMat);
+  // shower partitions: fixed masonry dividers, not floating panels
+  for(let i=0;i<4;i++){const z=2+i*3.6;addBox(24.0,1.15,z,5.8,2.3,.24,wallTileMat,{solid:true});addBox(28.3,1.15,z+1.7,.24,2.3,3.1,wallTileMat,{solid:true});addBox(24.0,2.34,z,.3,.16,.32,concreteMat);}
+  addBox(20.8,1.15,9, .28,2.3,12,wallTileMat,{solid:true});
+  for(let i=0;i<4;i++){const z=3+i*3.6;makeShowerHead(20.65,2.0,z);}
+  // benches and lockers
+  for(let i=0;i<7;i++){const x=30.3+(i%2)*1.5,z=5+Math.floor(i/2)*2.4;addBox(x,1.0,z,1.15,2.0,.62,i%3===0?rustMat:ironMat,{solid:true});addBox(x,1.95,z,.94,.08,.68,concreteMat);}
+  addBox(28.2,.48,17.8,7,.16,.52,woodMat,{solid:true});for(let i=0;i<5;i++)addBox(25.5+i*.55,.6,17.8,.46,.17,.58,woodMat);
+  // office partition and desk room on the north end
+  addBox(26,4.0,-11.0,16,8,.35,wallTileMat,{solid:true});
+  addBox(18.5,3.8,-16.3,.5,7.6,11.4,wallTileMat,{solid:true});
+  addBox(33.55,3.8,-16.3,.5,7.6,11.4,wallTileMat,{solid:true});
+  addBox(26,7.6,-16.3,15,.45,11.4,concreteMat);
+  // office table, drawers, chair, bulletin board
+  addBox(27.0,1.15,-16.8,3.4,.16,1.1,woodMat,{solid:true});for(const x of [25.55,28.45])for(const z of [-17.18,-16.42])addBox(x,.55,z,.11,1.15,.11,darkWoodMat);
+  addBox(27,0.62,-16.8,1.1,.75,.88,darkWoodMat);
+  addBox(27.8,2.65,-21.3,4.7,1.9,.16,darkWoodMat);
+  addBox(27.8,2.65,-21.18,4.45,1.65,.05,woodMat);
+  for(let i=0;i<7;i++){const px=25.9+(i%4)*1.0,py=2.25+Math.floor(i/4)*.65;const paper=new THREE.Mesh(new THREE.PlaneGeometry(.72,.48),new THREE.MeshStandardMaterial({color:[0xc1b69b,0xd1c8b5,0x9b9a84][i%3],roughness:1,side:THREE.DoubleSide}));paper.position.set(px,py,-21.12);scene.add(paper);}
+  addBox(30.4,.85,-19.0,1.15,1.7,.86,ironMat,{solid:true});addBox(30.4,1.75,-19.0,1.25,.12,.92,concreteMat);
+  // radiator under the wall and pipes
+  for(let i=0;i<8;i++)addCylinder(22.6+i*.22,.7,-20.8,.055,.055,1.25,ironMat,8,{rx:Math.PI/2});
+  addBox(23.3,1.55,-20.8,2.1,.14,.16,rustMat);
+}
+function createRoof(){addBox(0,10.15,0,37,.55,55,ceilingMat);for(let z=-24;z<=24;z+=6){addBox(0,9.4,z,36,.35,.42,rustMat);addBox(0,8.95,z,36,.22,.24,ironMat);for(let x=-16;x<=16;x+=4){addBox(x,9.05,z,.18,.55,.24,ironMat);}}for(let x=-15;x<=15;x+=6){addBox(x,9.4,0,.32,.32,53,rustMat);} // truss braces
+  for(let z=-21;z<=21;z+=12){addBeam(v3(-16,8.8,z),v3(0,9.6,z),.12,ironMat);addBeam(v3(0,9.6,z),v3(16,8.8,z),.12,ironMat);addBeam(v3(-16,8.8,z),v3(16,8.8,z),.1,rustMat);}
+  // broken roof glazing and skylight apertures, edges remain framed
+  for(const z of [-15,9]){addBox(-1,10.02,z,7,.09,4.5,glassMat,{cast:false});addBox(7,10.02,z,5,.09,4.5,glassMat,{cast:false});}
+  // exposed daylight opening with rusty ribs
+  for(const z of [-16,-14,8,10])addBox(2.5,9.82,z,.13,.25,.18,rustMat);
+}
+function createPool(){// Main drained/partially flooded basin
+  const px=-10.7,pz=-3.2,pw=10.2,pd=35.2;
+  addBox(px,-.85,pz,pw+.9,1.15,pd+.9,concreteMat);
+  addBox(px,-1.42,pz,pw-0.45,.23,pd-.45,poolTileMat);
+  addBox(px,-.69,pz-pd/2+.18,pw,.92,.36,poolTileMat);
+  addBox(px,-.69,pz+pd/2-.18,pw,.92,.36,poolTileMat);
+  addBox(px-pw/2+.18,-.69,pz,.36,.92,pd,poolTileMat);
+  addBox(px+pw/2-.18,-.69,pz,.36,.92,pd,poolTileMat);
+  // ceramic coping and worn edge
+  addBox(px-pw/2,-.02,pz,.58,.2,pd+.6,wallTileMat);
+  addBox(px+pw/2,-.02,pz,.58,.2,pd+.6,wallTileMat);
+  addBox(px,-.02,pz-pd/2,pw,.2,.58,wallTileMat);
+  addBox(px,-.02,pz+pd/2,pw,.2,.58,wallTileMat);
+  // pool depth rings / faded lane strips under water
+  for(let i=0;i<4;i++)addBox(px-3.2+i*2.0,-1.29,pz, .055,.015,pd-1.0,new THREE.MeshStandardMaterial({color:0x819187,roughness:.8}));
+  waterNormal=makeRippleNormal();
+  waterMat=new THREE.MeshPhysicalMaterial({color:0x294844,metalness:.08,roughness:.2,clearcoat:.8,clearcoatRoughness:.18,normalMap:waterNormal,normalScale:new THREE.Vector2(.18,.18),envMapIntensity:1.0,transparent:false,side:THREE.DoubleSide});
+  const water=new THREE.Mesh(new THREE.PlaneGeometry(pw-.85,pd-1.0,1,1),waterMat);water.rotation.x=-Math.PI/2;water.position.set(px,-.42,pz);water.receiveShadow=true;scene.add(water);water.name="pool-water";
+  // metal ladders at two ends
+  for(const z of [-17,10]){for(const x of [-5.15,-4.55]){addBeam(v3(x,.48,z),v3(x,-.85,z+.18),.055,rustMat);addBeam(v3(x,.38,z),v3(x,-.83,z),.045,ironMat);}for(let k=0;k<4;k++)addBeam(v3(-5.15,-.15-k*.22,z),v3(-4.55,-.15-k*.22,z),.035,brassMat);}
+  // broad tiled steps at the shallow end
+  for(let i=0;i<5;i++){const y=-.28-i*.22,z=-19+i*.48;addBox(px,y,z,pw-1.4,.18,.58,poolTileMat);}
+  // Safety rails on the pool deck
+  for(const z of [-18,-13,-8,-3,2,7]){addCylinder(-4.2,.5,z,.045,.045,1.0,brassMat,8);addCylinder(-4.2,.98,z,.07,.07,.08,ironMat,8);}
+  addBeam(v3(-4.2,.9,-18),v3(-4.2,.9,7),.045,brassMat);
+  colliders.push({minX:px-pw/2-.3,maxX:px+pw/2+.15,minZ:pz-pd/2-.3,maxZ:pz+pd/2+.3});
+}
+function createMainHall(){// outer shell, old tiled lower walls and plaster above
+  addBox(0,-.42,0,37,.85,55,concreteMat);
+  addBox(0,.0,0,35.8,.12,53.8,floorMat);
+  // south and north end walls, interrupted by a recessed doorway at the north
+  addBox(0,4.8,27.25,36,9.6,.8,wallTileMat,{solid:true});
+  addBox(0,1.7,26.82,35.4,3.4,.08,wallTileMat);
+  addBox(0,6.35,26.82,35.4,6.0,.08,plasterMat);
+  addBox(0,4.8,-27.25,36,9.6,.8,wallTileMat,{solid:true});
+  addBox(0,1.7,-26.82,35.4,3.4,.08,wallTileMat);
+  addBox(0,6.35,-26.82,35.4,6.0,.08,plasterMat);
+  // East wall with passage into annex at z=-12..-8
+  addBox(18.0,4.8,-19.8,.8,9.6,14.4,wallTileMat,{solid:true});
+  addBox(18.0,4.8,7.2,.8,9.6,39.6,wallTileMat,{solid:true});
+  addBox(18.0,8.6,-10,.8,1.2,8.0,concreteMat);
+  addBox(18.42,1.65,-9.9,.12,3.3,7.8,wallTileMat);
+  addBox(18.42,6.4,-9.9,.12,5.4,7.8,plasterMat);
+  // west window wall: tiled plinth, upper wall, structural piers around the arched bays
+  addBox(-18,0.72,0,.8,1.44,54.4,wallTileMat,{solid:true});
+  addBox(-18,8.15,0,.8,3.7,54.4,plasterMat,{solid:true});
+  const centers=[];for(let z=-22;z<=22;z+=6.25)centers.push(z);
+  for(const z of centers){createWindow(z);addBox(-18,4.0,z-2.55,.8,5.25,.72,wallTileMat,{solid:true});addBox(-18,4.0,z+2.55,.8,5.25,.72,wallTileMat,{solid:true});}
+  // tiled splash marks, exposed plaster patches and wall piers
+  for(let i=0;i<centers.length-1;i++){const z=(centers[i]+centers[i+1])/2;addBox(-17.7,2.5,z,.12,2.5,.18,concreteMat);}
+  // roof and large structural columns, set back from the pool edge
+  for(let z=-21;z<=21;z+=8.4)createPillar(7.2,z);
+  for(let z=-21;z<=21;z+=8.4){addBox(13.6,4.4,z,.55,8.8,.55,ironMat,{solid:true});addBox(13.6,8.9,z,.95,.3,.95,concreteMat);}
+  createRoof();
+  // daylight from arched windows
+  for(let z=-20;z<=20;z+=6.25)addWindowShaft(z,1.8);
+  // old decorative tile band and peeling plaster patches
+  for(let z=-25;z<25;z+=3.6){const patch=addBox(-17.51,5.8,z,.04,.75,.8,concreteMat,{cast:false});patch.rotation.z=(Math.random()-.5)*.08;}
+}
+function createFixtures(){// old benches, pipework, wall lamps and loose clutter
+  // long timber benches near the east wall
+  for(const z of [-19,-10,0,10,19]){addBox(15.4,.62,z,3.3,.18,.68,woodMat,{solid:true});for(const x of [14.0,16.8])addBox(x,.3,z,.14,.62,.14,rustMat);for(let k=0;k<4;k++)addBox(15.4,.77,z-.24+k*.16,3.1,.045,.035,darkWoodMat);}
+  // old cast-iron radiators
+  for(const z of [-23,23]){for(let i=0;i<9;i++)addCylinder(16.7+i*.13,.58,z,.06,.06,1.05,ironMat,8,{rx:Math.PI/2});addBox(17.2,1.14,z,1.25,.12,.2,rustMat);}
+  // wall pipes
+  for(let i=0;i<5;i++){const z=-16+i*8;addCylinder(-17.25,2.15,z,.045,.045,3.4,rustMat,8,{rx:Math.PI/2});addCylinder(-17.15,.44,z,.065,.065,.5,ironMat,10);}
+  // old lamps under the rafters
+  for(const z of [-18,-6,6,18]){const lamp=new THREE.Group();lamp.position.set(8.5,8.55,z);scene.add(lamp);addBeam(v3(8.5,9.25,z),v3(8.5,8.65,z),.035,ironMat);const shade=new THREE.Mesh(new THREE.CylinderGeometry(.42,.62,.18,20),rustMat);shade.position.set(8.5,8.42,z);scene.add(shade);const bulb=new THREE.PointLight(0xffd39a,28,12,2);bulb.position.set(8.5,8.12,z);scene.add(bulb);}
+  // clutter: buckets, broken stools, towel bundles, scattered tile fragments
+  for(let i=0;i<22;i++){const x=-2+Math.random()*18,z=-24+Math.random()*47;if(Math.abs(x+10.7)<5.9&&z>-21&&z<15)continue;const r=.12+Math.random()*.2;const shard=new THREE.Mesh(new THREE.CylinderGeometry(r,r*.7,.025,3+Math.floor(Math.random()*3)),i%3===0?poolTileMat:concreteMat);shard.position.set(x,.035,z);shard.rotation.y=Math.random()*Math.PI;shard.rotation.x=(Math.random()-.5)*.18;shard.castShadow=true;scene.add(shard);}
+  for(const [x,z] of [[2,-17],[11,-5],[1,15],[15,11],[-2,22]]){addCylinder(x,.32,z,.32,.42,.62,rustMat,16);addCylinder(x,.65,z,.34,.34,.09,ironMat,16);}
+  addBox(10,.42,15,1.25,.82,.86,darkWoodMat,{solid:true,ry:.18});addBox(10,.87,15,.12,.08,.82,ironMat);
+  // scattered folded cloth and paper
+  for(let i=0;i<14;i++){const x=-1+Math.random()*17,z=-23+Math.random()*46;if(Math.abs(x+10.7)<5.6&&z>-21&&z<15)continue;const mat=new THREE.MeshStandardMaterial({color:[0x6b665a,0x8c8067,0x3e514d,0x77786c][i%4],roughness:1,side:THREE.DoubleSide});const p=new THREE.Mesh(new THREE.PlaneGeometry(.35+Math.random()*.55,.25+Math.random()*.4),mat);p.rotation.x=-Math.PI/2;p.rotation.z=Math.random()*3;p.position.set(x,.025,z);scene.add(p);}
+  // wall graffiti on tiles: small painted, irregular strokes
+  for(let i=0;i<12;i++){const z=-23+i*4.0;const g=new THREE.Group();g.position.set(17.54,2.3,z);g.rotation.y=-Math.PI/2;scene.add(g);const colors=[0x393a33,0x7a5845,0x5b6e61];for(let k=0;k<5;k++){const line=new THREE.Mesh(new THREE.BoxGeometry(.04,.035+Math.random()*.28,.045),new THREE.MeshStandardMaterial({color:colors[i%3],roughness:1}));line.position.set((Math.random()-.5)*1.5,(Math.random()-.5)*.8,0);line.rotation.z=Math.random()*2;g.add(line);}}
+}
+function createPuddlesAndDecay(){for(const p of [[0,-21,4,1.4,.2],[4,-9,2.7,1.2,.7],[2,4,3.8,1.6,-.4],[12,2,3.4,1.1,.1],[1,20,4.5,1.1,.4],[15,-15,2.2,1.0,.8],[-16,-7,1.1,3,.2]])addPuddle(p[0],p[1],p[2],p[3],p[4]);
+  // leaking ceiling marks / damaged plaster scars
+  for(let i=0;i<16;i++){const x=-13+Math.random()*29,z=-24+Math.random()*48;const m=new THREE.Mesh(new THREE.CircleGeometry(.25+Math.random()*.55,14),new THREE.MeshStandardMaterial({color:i%2?0x494b42:0x69604c,transparent:true,opacity:.22+Math.random()*.2,roughness:1,side:THREE.DoubleSide}));m.position.set(x,9.865,z);m.rotation.x=-Math.PI/2;scene.add(m);}
+}
+function createExterior(){// muted daylight silhouettes beyond the windows, not a visible map boundary
+  const bg=new THREE.Mesh(new THREE.PlaneGeometry(55,34),new THREE.MeshBasicMaterial({color:0x9ca99c,side:THREE.DoubleSide}));bg.position.set(-28,5,0);bg.rotation.y=Math.PI/2;scene.add(bg);
+  const fogMat=new THREE.MeshBasicMaterial({color:0xb5b7a8,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false});
+  for(let i=0;i<24;i++){const x=-29-Math.random()*4,z=-26+Math.random()*52,y=2+Math.random()*4;const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(.8+Math.random()*1.6,1),new THREE.MeshBasicMaterial({color:[0x657260,0x7b8069,0x8a896c][i%3],transparent:true,opacity:.28}));crown.position.set(x,y,z);crown.scale.y=1.4;scene.add(crown);}
+  for(let i=0;i<8;i++){const shaft=new THREE.Mesh(new THREE.PlaneGeometry(3+Math.random()*3,22),fogMat);shaft.position.set(-26,3,-23+i*6.3);shaft.rotation.y=Math.PI/2;scene.add(shaft);}
+}
+function createDust(){const n=1100,positions=new Float32Array(n*3),speeds=new Float32Array(n);for(let i=0;i<n;i++){positions[i*3]=-16+Math.random()*32;positions[i*3+1]=.4+Math.random()*8.6;positions[i*3+2]=-26+Math.random()*52;speeds[i]=.04+Math.random()*.09;}const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.BufferAttribute(positions,3));const mat=new THREE.PointsMaterial({color:0xdacba9,size:.035,transparent:true,opacity:.32,depthWrite:false,sizeAttenuation:true});const pts=new THREE.Points(geo,mat);scene.add(pts);return {pts,speeds};}
+function setupLighting(){const hemi=new THREE.HemisphereLight(0xbec7c4,0x292722,1.45);scene.add(hemi);const sun=new THREE.DirectionalLight(0xffdfaa,3.1);sun.position.set(-10,15,3);sun.target.position.set(5,0,2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-28;sun.shadow.camera.right=28;sun.shadow.camera.top=22;sun.shadow.camera.bottom=-22;sun.shadow.camera.near=.5;sun.shadow.camera.far=65;sun.shadow.bias=-.00025;sun.shadow.normalBias=.035;scene.add(sun,sun.target);const cool=new THREE.DirectionalLight(0x9bb4c5,.65);cool.position.set(7,10,-20);scene.add(cool);for(let i=0;i<8;i++){const l=new THREE.PointLight(0xffdda7,95,17,2);l.position.set(-14,5.3,-21+i*6);scene.add(l);}const spill=new THREE.PointLight(0xffc98b,48,12,2);spill.position.set(25,3,-16);scene.add(spill);}
+function buildScene(){scene=new THREE.Scene();scene.background=new THREE.Color(0x20292a);scene.fog=new THREE.FogExp2(0x242d2b,.009);scene.add(new THREE.AmbientLight(0xffffff,.12));
+  createMainHall();updateProgress(.25,"正在搭建主泳池大厅与拱形高窗…");
+  createPool();updateProgress(.39,"正在生成泳池、瓷砖与水面…");
+  createShowerWing();updateProgress(.53,"正在构建旧淋浴间与服务室…");
+  createFixtures();createPuddlesAndDecay();updateProgress(.69,"正在布置旧家具、管线与地面痕迹…");
+  createExterior();setupLighting();updateProgress(.82,"正在计算室内光照与阴影…");
+  // Static cube environment gives water and metal a coherent view of the actual hall.
+  const cubeTarget=new THREE.WebGLCubeRenderTarget(256,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+  const cubeCam=new THREE.CubeCamera(.2,90,cubeTarget);cubeCam.position.set(0,6,0);scene.add(cubeCam);
+  const water=scene.getObjectByName("pool-water");if(water)water.visible=false;renderer.compile(scene,camera);cubeCam.update(renderer,scene);if(water)water.visible=true;scene.environment=cubeTarget.texture;
+  if(waterMat)waterMat.envMap=cubeTarget.texture;
+  const dust=createDust();return dust;
+}
+let dustSystem=null;
+function createRenderer(){const canvas=$("view");renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"high-performance",stencil:false});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.28;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.info.autoReset=true;}
+function setQuality(q){quality=q;const dpr=Math.min(devicePixelRatio||1,quality==="high"?1.65:quality==="medium"?1.25:1);renderScale=1;renderer.setPixelRatio(dpr);renderer.setSize(innerWidth,innerHeight,false);renderer.shadowMap.enabled=q!=="low";$("qualityTag").textContent=qualityName[q];document.querySelectorAll("[data-quality]").forEach(b=>b.classList.toggle("active",b.dataset.quality===q));}
+function createPlayer(){camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.06,100);camera.position.set(2.4,1.68,18.8);yaw=0;pitch=0;camera.rotation.order="YXZ";flashlight=new THREE.SpotLight(0xffe5bd,0,24,Math.PI/8,.42,1.5);flashlight.castShadow=false;camera.add(flashlight);flashlight.position.set(.12,-.08,-.12);flashlight.target.position.set(0,0,-1);camera.add(flashlight.target);scene.add(camera);}
+function blocked(x,z){const r=.34;if(x< -17.0||x>33.0||z< -26.1||z>26.1)return true;if(x>17.3&&x<18.55&&(z< -13||z> -8))return true;if(x>18.5&&(z< -21.3||z>21.3))return true;if(x<18&&x>-18&&z>26.2)return true;
+  // pool basin is fenced by its coping; never allow the walking camera to fall through the water.
+  if(x>-16.2&&x< -5.05&&z>-21.0&&z<14.6)return true;
+  for(const c of colliders)if(x+r>c.minX&&x-r<c.maxX&&z+r>c.minZ&&z-r<c.maxZ)return true;return false;}
+function updateLocation(){const p=camera.position;let text="主泳池大厅 · 东侧步道";if(p.x>18&&p.z< -10)text="旧管理室";else if(p.x>18&&p.z> -7&&p.z<15)text="公共淋浴区";else if(p.x>18)text="更衣与储物区";else if(p.x< -15)text="高窗廊道";$("loc").textContent=text;}
+function initAudio(){if(ambientAudio)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ctx=new AC();ambientAudio={ctx};const len=ctx.sampleRate*3;const buf=ctx.createBuffer(1,len,ctx.sampleRate),data=buf.getChannelData(0);for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*.18;const src=ctx.createBufferSource();src.buffer=buf;src.loop=true;const filter=ctx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=520;const gain=ctx.createGain();gain.gain.value=.075;src.connect(filter).connect(gain).connect(ctx.destination);src.start();ambientAudio.gain=gain;ambientAudio.nextDrip=0;}
+function soundStep(intensity){if(!ambientAudio)return;const c=ambientAudio.ctx;if(c.state==="suspended")c.resume();const osc=c.createOscillator(),gain=c.createGain(),filter=c.createBiquadFilter();osc.type="triangle";osc.frequency.setValueAtTime(75+Math.random()*28,c.currentTime);osc.frequency.exponentialRampToValueAtTime(33,c.currentTime+.13);filter.type="lowpass";filter.frequency.value=280;gain.gain.setValueAtTime(.055*intensity,c.currentTime);gain.gain.exponentialRampToValueAtTime(.001,c.currentTime+.16);osc.connect(filter).connect(gain).connect(c.destination);osc.start();osc.stop(c.currentTime+.17);}
+function dripSound(){if(!ambientAudio)return;const c=ambientAudio.ctx,o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(1100+Math.random()*800,c.currentTime);o.frequency.exponentialRampToValueAtTime(420,c.currentTime+.12);g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.016,c.currentTime+.012);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.3);o.connect(g).connect(c.destination);o.start();o.stop(c.currentTime+.31);}
+let stepTimer=0,walkPhase=0;
+function begin(){if(started)return;started=true;start.style.display="none";hud.classList.add("visible");initAudio();try{if(!matchMedia("(pointer:coarse)").matches)$("view").requestPointerLock();}catch(e){}}
+$("enter").addEventListener("click",begin);
+$("view").addEventListener("click",()=>{if(!started)begin();else if(!matchMedia("(pointer:coarse)").matches&&!pointerLocked){try{$("view").requestPointerLock();}catch(e){}}});
+document.addEventListener("pointerlockchange",()=>{pointerLocked=document.pointerLockElement===$("view");});
+document.addEventListener("mousemove",e=>{if(!started)return;if(pointerLocked){yaw-=e.movementX*.0022;pitch=clamp(pitch-e.movementY*.0022,-1.45,1.45);}else if(dragLook){yaw-=(e.clientX-lastX)*.004;pitch=clamp(pitch-(e.clientY-lastY)*.004,-1.45,1.45);lastX=e.clientX;lastY=e.clientY;}});
+$("view").addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"&&started&&!pointerLocked){dragLook=true;lastX=e.clientX;lastY=e.clientY;$("view").setPointerCapture(e.pointerId);}});
+$("view").addEventListener("pointerup",()=>{dragLook=false;});
+document.addEventListener("keydown",e=>{keys[e.code]=true;if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();if(e.code==="KeyF"&&!e.repeat)toggleFlash();if(e.code==="Escape")dragLook=false;});
+document.addEventListener("keyup",e=>{keys[e.code]=false;});
+function toggleFlash(){flashOn=!flashOn;flashlight.intensity=flashOn?3.8:0;$("lightSwitch").textContent=flashOn?"关闭手电筒":"开启手电筒";$("flashBtn").classList.toggle("active",flashOn);}
+function bindHold(id,down,up){const el=$(id);el.addEventListener("pointerdown",e=>{e.preventDefault();el.setPointerCapture(e.pointerId);down();});["pointerup","pointercancel","lostpointercapture"].forEach(ev=>el.addEventListener(ev,e=>{up();}));}
+bindHold("runBtn",()=>{runTouch=true;$("runBtn").classList.add("active");},()=>{runTouch=false;$("runBtn").classList.remove("active");});
+$("flashBtn").addEventListener("pointerdown",e=>{e.preventDefault();toggleFlash();});
+const joyEl=$("joy"),knob=$("knob");
+joyEl.addEventListener("pointerdown",e=>{e.preventDefault();joy.active=true;joy.id=e.pointerId;joyEl.setPointerCapture(e.pointerId);moveJoy(e);});
+joyEl.addEventListener("pointermove",e=>{if(joy.active&&e.pointerId===joy.id)moveJoy(e);});
+function moveJoy(e){const r=joyEl.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=42,len=Math.hypot(dx,dy),k=Math.min(1,max/(len||1));joy.x=dx*k/max;joy.y=dy*k/max;knob.style.transform="translate("+ (joy.x*42)+"px,"+(joy.y*42)+"px)";}
+function resetJoy(){joy.active=false;joy.x=joy.y=0;knob.style.transform="translate(0,0)";}
+["pointerup","pointercancel","lostpointercapture"].forEach(ev=>joyEl.addEventListener(ev,resetJoy));
+let lookId=null,lookLastX=0,lookLastY=0;
+$("lookzone").addEventListener("pointerdown",e=>{e.preventDefault();lookId=e.pointerId;lookLastX=e.clientX;lookLastY=e.clientY;$("lookzone").setPointerCapture(e.pointerId);});
+$("lookzone").addEventListener("pointermove",e=>{if(lookId!==e.pointerId)return;const dx=e.clientX-lookLastX,dy=e.clientY-lookLastY;lookLastX=e.clientX;lookLastY=e.clientY;yaw-=dx*.006;pitch=clamp(pitch-dy*.005,-1.45,1.45);});
+["pointerup","pointercancel","lostpointercapture"].forEach(ev=>$("lookzone").addEventListener(ev,()=>{lookId=null;}));
+$("gear").addEventListener("click",()=>$("settings").classList.toggle("open"));
+$("closeSettings").addEventListener("click",()=>$("settings").classList.remove("open"));
+document.querySelectorAll("[data-quality]").forEach(b=>b.addEventListener("click",()=>setQuality(b.dataset.quality)));
+$("fullscreen").addEventListener("click",()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();});
+$("lightSwitch").addEventListener("click",toggleFlash);
+window.addEventListener("resize",()=>{if(!renderer||!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);});
+window.addEventListener("contextmenu",e=>e.preventDefault());
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&ambientAudio)ambientAudio.gain.gain.setTargetAtTime(.012,ambientAudio.ctx.currentTime,.2);else if(ambientAudio)ambientAudio.gain.gain.setTargetAtTime(.075,ambientAudio.ctx.currentTime,.5);});
+function tick(){requestAnimationFrame(tick);if(!renderer||!camera||!scene)return;const dt=Math.min(clock.getDelta(),.045);time+=dt;frames++;
+  camera.rotation.set(pitch,yaw,0,"YXZ");
+  let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
+  let iz=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+joy.y;
+  const mag=Math.hypot(ix,iz);if(mag>1){ix/=mag;iz/=mag;}
+  const running=keys.ShiftLeft||keys.ShiftRight||runTouch;const speed=running?3.05:1.72;
+  const fx=Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=Math.sin(yaw);
+  const dx=(fx*(-iz)+rx*ix)*speed*dt,dz=(fz*(-iz)+rz*ix)*speed*dt;
+  if(Math.abs(dx)+Math.abs(dz)>.0001){const nx=camera.position.x+dx;if(!blocked(nx,camera.position.z))camera.position.x=nx;const nz=camera.position.z+dz;if(!blocked(camera.position.x,nz))camera.position.z=nz;walkPhase+=dt*(running?13:9);stepTimer+=dt;if(stepTimer>(running?.38:.57)){soundStep(running?1.15:.8);stepTimer=0;}}
+  else{stepTimer=0;walkPhase*=.92;}
+  camera.position.y=1.66+(mag>.08?Math.sin(walkPhase)*.018:0);
+  if(waterNormal){waterNormal.offset.x=(waterNormal.offset.x+dt*.006)%1;waterNormal.offset.y=(waterNormal.offset.y+dt*.011)%1;}
+  if(dustSystem){const pos=dustSystem.pts.geometry.attributes.position;for(let i=0;i<pos.count;i++){let y=pos.getY(i)+dustSystem.speeds[i]*dt;if(y>9.2)y=.3;pos.setY(i,y);pos.setX(i,pos.getX(i)+Math.sin(time*.35+i)*dt*.025);}pos.needsUpdate=true;}
+  if(ambientAudio&&time>ambientAudio.nextDrip){dripSound();ambientAudio.nextDrip=time+7+Math.random()*12;}
+  renderer.render(scene,camera);
+  if(performance.now()-lastFps>650){fps=Math.round(frames*1000/(performance.now()-lastFps));frames=0;lastFps=performance.now();$("fps").textContent=fps;}
+  adaptTimer+=dt;if(adaptTimer>4){adaptTimer=0;if(fps>0&&fps<25&&quality!=="low"){renderer.setPixelRatio(Math.max(.65,renderer.getPixelRatio()*.85));}else if(fps>48&&quality==="high"&&renderer.getPixelRatio()<Math.min(devicePixelRatio||1,1.65)){renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.65));}renderer.setSize(innerWidth,innerHeight,false);}
+  updateLocation();
+}
+async function boot(){try{updateProgress(.04,"正在初始化 WebGL 渲染器…");createRenderer();createPlayer();clock=new THREE.Clock();dustSystem=buildScene();setQuality("high");updateProgress(1,"场景已经就绪");await new Promise(r=>setTimeout(r,500));loading.style.display="none";start.style.display="grid";tick();}catch(err){console.error(err);loadtxt.textContent="场景初始化失败："+(err.message||err);$("loadsub").textContent="请刷新页面重试；若设备不支持 WebGL，请更换浏览器。";}}
+boot();
+</script>
+</body>
+</html>
