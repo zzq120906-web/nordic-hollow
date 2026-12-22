@@ -926,6 +926,12 @@ function renderFrame(dt) {
     world.waterMat.uniforms.uFogDensity.value = sky.fog.density;
     world.waterMat.uniforms.uSunIntensity.value = sky.state.sunIntensity;
   }
+  // 网格水面的涟漪：滚动法线贴图，让水面一直在动
+  if (world && world.waterNormals && world.state !== false) {
+    const o = world.waterNormals.offset;
+    o.x += dt * 0.021 * (0.6 + sky.wind * 0.8);
+    o.y += dt * 0.013 * (0.6 + sky.wind * 0.8);
+  }
   // 平面镜反射：只有站在水塘/沼地附近才需要（地图大部分地方看不到水面），
   // 隔帧更新 + 隐藏草丛，把额外一遍渲染的开销压到可接受
   if (reflection && world && world.water && state.started) {

@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  terrainHeight, terrainNormal, WATER_LEVEL, WORLD_SIZE, surfaceWeights,
+  terrainHeight, terrainNormal, WATER_LEVEL, WORLD_SIZE, surfaceWeights, creekX, creekHalfW,
   isOpenGround, POND, BARROW, BUNKER, bunkerInfo, bunkerRampY, terrainNatural,
 } from './terrain.js';
 import { triMaterial, plainMaterial } from './materials.js';
@@ -457,9 +457,9 @@ export class World {
     this.collider(f.wx(-W / 2 + 1.1, 1.4), f.wy(2.05), f.wz(-W / 2 + 1.1, 1.4), 0.18, 1.62, 0.42, f.rot);
 
     // 内部杂物：干草捆必须落在地板上（原来 ly=0.30 整堆悬空 0.3 m）
-    this.hayBale(f, 3.2, 0.0, -3.0, 0.4, 1.0);
-    this.hayBale(f, 4.4, 0.0, -3.4, 1.2, 1.1);
-    this.hayBale(f, 2.8, 0.0, -4.9, 0.6, 0.9);
+    this.hayBale(f, 3.2, 0.0, -2.5, 0.4, 1.0);
+    this.hayBale(f, 4.6, 0.0, -2.8, 1.2, 1.0);
+    this.hayBale(f, 2.6, 0.0, -1.4, 0.6, 0.9);
     this.crate(f, 5.6, 0.30, 2.6, 0.75, 0.5);
     this.crate(f, 5.2, 0.90, 2.2, 0.55, 0.6);
     for (let i = 0; i < 5; i++) {
@@ -1122,7 +1122,8 @@ export class World {
     }
     this.box(f, M.rust, 0.345, doorTopL - 0.05, BUNKER.z0 - 0.3, 1.45, 0.13, 0.22, { collide: false, sdf: false });
     this.box(f, M.rust, 1.13, doorTopL / 2 - 0.05, BUNKER.z0 - 1.02, 1.1, doorTopL - 0.12, 0.09, { ry: 1.34, collide: false, sdf: false });
-    this.box(f, M.roofRust, 0.345, doorTopL + 0.42, BUNKER.z0 - 0.28, 1.85, 0.2, 0.06, { collide: false, sdf: false });
+    // 门楣压在墙顶上（以前固定在 doorTopL+0.42，墙不够高时整条悬在门洞上方）
+    this.box(f, M.roofRust, 0.345, THl + 0.09, BUNKER.z0 - 0.24, 1.95, 0.18, 0.66, { collide: false, sdf: false });
 
     // ---------- 地下：走廊 + 主室 ----------
     const C = { x0: -0.9, x1: 1.55, z0: -1.2, z1: BUNKER.z0 };
@@ -2252,16 +2253,155 @@ export class World {
   }
 
   /* =====================================================================
-     水面 —— 已整体删除。
-     用户反复指出的"横在地上、一半透明一半不透明、没有贴图"的东西，
-     就是这张盖住全世界的半透明水面板（PlaneGeometry 260×260）。它在
-     河岸/浅滩处一半被地形穿掉、一半露在外面，永远像一张浮在地上的膜。
-     现在溪流与水塘都改成干涸的泥石河床，不再有任何半透明平面。
+     水面
+     以前是一整张 260×260 的半透明 PlaneGeometry 盖满全世界，靠 shader 里的
+     遮罩去"抠"出水域。遮罩外的地形只要略低于水面，那张板子就露出来，看起来
+     就是一张横在地上、没贴图、半透半不透明的大膜——用户反复指出的就是它。
+     现在改成**只按真实水体的形状生成网格**：溪流是一条逐段扫描的带状面，
+     水塘是一张按岸线收边的圆盘。水面永远落在洼地里面，不会再盖住草地，
+     也不会在岸边被地形硬切。材质换成普通的 Phong 水面（法线扰动 + 高光），
+     不再依赖那套在部分显卡上会整片翻白的 SDF 反射。
      ===================================================================== */
-  buildWater() {
+  buildWater(sky, quality) {
     this.water = null;
     this.waterMat = null;
-    return null;
+    const lite = quality === 'low' || quality === 'mobile';
+    const y = WATER_LEVEL;
+
+    // 沿射线往外走，找到地形抬到水面以上的位置，作为水体外沿
+    const edgeAt = (x0, z0, dx, dz, maxLen, step = 0.25) => {
+      let t = 0.35;
+      while (t < maxLen) {
+        const h = terrainHeight(x0 + dx * t, z0 + dz * t);
+        if (h > y - 0.04) return Math.max(0, t - 0.30);
+        t += step;
+      }
+      return Math.max(0, maxLen - 0.30);
+    };
+
+    const pos = [];
+    const uv = [];
+    const idx = [];
+
+    // ---- 溪流：逐段扫描宽度，水面严格贴着河床 ----
+    const Z0 = -126, Z1 = 126, DZ = 2.0;
+    let prevL = -1, prevR = -1;
+    for (let z = Z0; z <= Z1; z += DZ) {
+      const cx = creekX(z);
+      const halfW = creekHalfW(z);
+      const bed = terrainHeight(cx, z);
+      let lw = 0.001, rw = 0.001;
+      if (bed < y - 0.05) {
+        lw = edgeAt(cx, z, -1, 0, halfW * 1.35);
+        rw = edgeAt(cx, z, 1, 0, halfW * 1.35);
+      }
+      const lx = cx - Math.max(lw, 0.02), rx = cx + Math.max(rw, 0.02);
+      const base = pos.length / 3;
+      pos.push(lx, y, z, rx, y, z);
+      const v = (z - Z0) / (Z1 - Z0);
+      uv.push(0, v * 30, 1, v * 30);
+      if (prevL >= 0) {
+        const a = base - 2, b = base - 1, c = base, d = base + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+      prevL = base; prevR = base + 1;
+    }
+
+    // ---- 水塘：按方位扫描岸线，收成扇形 ----
+    const pondBase = pos.length / 3;
+    const RAD = lite ? 28 : 56;
+    const rMax = POND.r * 0.98;
+    pos.push(POND.x, y, POND.z);
+    uv.push(0.5, 0.5);
+    for (let i = 0; i <= RAD; i++) {
+      const a = (i / RAD) * Math.PI * 2;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const r = edgeAt(POND.x, POND.z, dx, dz, rMax);
+      pos.push(POND.x + dx * r, y, POND.z + dz * r);
+      uv.push(0.5 + dx * r * 0.08, 0.5 + dz * r * 0.08);
+    }
+    for (let i = 0; i < RAD; i++) {
+      idx.push(pondBase, pondBase + 1 + i, pondBase + 2 + i);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+
+    // 程序化涟漪法线贴图：几组正弦交叉，重复平铺，足够读出"水在动"
+    const S = 128;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(S, S);
+    const heightAt = (x, yy) =>
+      Math.sin(x * 0.19 + yy * 0.11) * 0.5 +
+      Math.sin(x * 0.07 - yy * 0.23) * 0.35 +
+      Math.sin((x + yy) * 0.31) * 0.22 +
+      Math.sin((x * 1.7 - yy * 0.9) * 0.5) * 0.12;
+    for (let py = 0; py < S; py++) {
+      for (let px = 0; px < S; px++) {
+        const hL = heightAt(px - 1, py), hR = heightAt(px + 1, py);
+        const hD = heightAt(px, py - 1), hU = heightAt(px, py + 1);
+        const nx = (hL - hR) * 0.5, ny = (hD - hU) * 0.5, nz = 1;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        const o = (py * S + px) * 4;
+        img.data[o] = ((nx / len) * 0.5 + 0.5) * 255;
+        img.data[o + 1] = ((ny / len) * 0.5 + 0.5) * 255;
+        img.data[o + 2] = ((nz / len) * 0.5 + 0.5) * 255;
+        img.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const nrm = new THREE.CanvasTexture(cv);
+    nrm.wrapS = nrm.wrapT = THREE.RepeatWrapping;
+    nrm.repeat.set(26, 26);
+    nrm.anisotropy = 4;
+
+    // 廉价"天空反射"：一张竖直渐变的环境图。水用金属度+低粗糙度去采样它，
+    // 掠射角会映出天空、垂直看下去是深水色——比纯色平板像水得多，也不依赖
+    // 屏幕空间反射（那套在部分显卡上会整片翻白）。
+    const EC = document.createElement('canvas');
+    EC.width = 64; EC.height = 64;
+    const ec = EC.getContext('2d');
+    const g = ec.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0.00, '#8fb2cf');
+    g.addColorStop(0.42, '#cfdae2');
+    g.addColorStop(0.52, '#c2cfd6');
+    g.addColorStop(0.60, '#6d7c74');
+    g.addColorStop(1.00, '#20241f');
+    ec.fillStyle = g;
+    ec.fillRect(0, 0, 64, 64);
+    const env = new THREE.CanvasTexture(EC);
+    env.mapping = THREE.EquirectangularReflectionMapping;
+    env.colorSpace = THREE.SRGBColorSpace;
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x16333a,
+      metalness: 0.88,
+      roughness: 0.19,
+      envMap: env,
+      envMapIntensity: 0.55,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+      normalMap: nrm,
+      normalScale: new THREE.Vector2(0.30, 0.30),
+      side: THREE.DoubleSide,
+      fog: true,
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 4;
+    mesh.frustumCulled = false;
+    mesh.name = 'water';
+    this.root.add(mesh);
+
+    this.water = mesh;
+    this.waterMat = null;          // 不再走 SDF 反射那套 uniform，避免整片翻白
+    this.waterNormals = nrm;
   }
 
   /* =====================================================================
@@ -2428,6 +2568,8 @@ export class World {
     return h;
   }
 }
+
+
 
 
 
