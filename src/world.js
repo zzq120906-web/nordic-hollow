@@ -4,7 +4,7 @@ import {
   isOpenGround, POND, BARROW, BUNKER, bunkerInfo, bunkerRampY, terrainNatural,
 } from './terrain.js';
 import { triMaterial, plainMaterial } from './materials.js';
-import { Batch, boxMatrix, mergeGeos, mulberry32, pick } from './utils.js';
+import { Batch, boxMatrix, mergeGeos, mulberry32, pick, clamp } from './utils.js';
 import { makePine, makeBirch, makeDeadTree, makeRockGeo, GrassField, Reeds } from './vegetation.js';
 import { createWaterMaterial } from './sdf.js';
 import { ContainerManager, TYPES } from './containers.js';
@@ -330,15 +330,8 @@ export class World {
       this.vis(f, mat, line, base + h / 2, u, t * 0.5, h, fr * 0.55);
       if (!opts.noSill) this.vis(f, opts.sillMat || this.mats.stone, line, base - fr, u, t + 0.30, 0.09, w + fr * 3.0);
     }
-    // 玻璃（部分破损）
-    if (!opts.broken) {
-      const gm = this.mats.glass;
-      if (axis === 'x') {
-        this.vis(f, gm, u, base + h / 2, line, w, h, 0.02);
-      } else {
-        this.vis(f, gm, line, base + h / 2, u, 0.02, h, w);
-      }
-    }
+    // 玻璃：原来是一整片 50% 透明的面，室内看上去"一半透一半不透"，用户要求去掉。
+    // 这里只保留窗框，窗洞直接透过去看室外（北欧废墟本来就该是空窗）。
   }
 
   /* =====================================================================
@@ -1457,6 +1450,66 @@ export class World {
       s.y = supportY(s) + 0.015;
     }
 
+    /* 第二步：室内容器靠墙摆——按"这里住的人会把柜子放在哪"来放。
+       规则：找最近的一面墙（薄且足够高），背面贴墙留 7cm，正面朝屋里，
+       沿墙方向自动避开已占用的位置。散落在屋子正中间的箱子会被推到墙边。 */
+    const indoor = (x, z) => this.footprints.some((fp) => Math.hypot(x - fp.x, z - fp.z) < fp.r * 0.85);
+    const placed = [];
+    for (const s of list) {
+      if (s.snap === false) continue;
+      if (!indoor(s.x, s.z)) continue;
+      const { hw, hd, h } = info(s);
+      let best = null;
+      for (const o of cols) {
+        if (o.maxY < s.y + 1.0) continue;                 // 不够高，不像墙
+        if (o.minY > s.y + 1.0) continue;                 // 悬空横梁
+        const thin = Math.min(o.hx, o.hz), long = Math.max(o.hx, o.hz);
+        if (thin > 0.45 || long < 0.9) continue;
+        const dx = s.x - o.cx, dz = s.z - o.cz;
+        const oc = Math.cos(o.yaw || 0), os = Math.sin(o.yaw || 0);
+        const lx = dx * oc - dz * os, lz = dx * os + dz * oc;
+        const ex = Math.max(0, Math.abs(lx) - o.hx), ez = Math.max(0, Math.abs(lz) - o.hz);
+        const d = Math.hypot(ex, ez);
+        if (d > 2.8) continue;
+        if (!best || d < best.d) {
+          let nx, nz, off, alongHalf, alongPos;
+          if (o.hx <= o.hz) {
+            const sg = lx >= 0 ? 1 : -1;
+            nx = sg * oc; nz = sg * -os;                     // 世界法线
+            off = o.hx; alongHalf = o.hz - hw - 0.05;
+            alongPos = clamp(lz, -alongHalf, alongHalf);
+            // 世界点 = 中心 + 法线*off + 切向*alongPos
+            const tx = os, tz = oc;                          // 局部 y 轴
+            best = { d, nx, nz, px: o.cx + nx * off + tx * alongPos, pz: o.cz + nz * off + tz * alongPos };
+          } else {
+            const sg = lz >= 0 ? 1 : -1;
+            nx = sg * os; nz = sg * oc;
+            off = o.hz; alongHalf = o.hx - hw - 0.05;
+            alongPos = clamp(lx, -alongHalf, alongHalf);
+            const tx = oc, tz = -os;                         // 局部 x 轴
+            best = { d, nx, nz, px: o.cx + nx * off + tx * alongPos, pz: o.cz + nz * off + tz * alongPos };
+          }
+        }
+      }
+      if (!best) continue;
+      const back = hd + 0.07;
+      let x = best.px + best.nx * back;
+      let z = best.pz + best.nz * back;
+      // 沿墙滑开，别和同一面墙上的别的容器叠住
+      const tx = -best.nz, tz = best.nx;
+      for (let k = 0; k < 6; k++) {
+        const hit = placed.find((p) => Math.hypot(p.x - x, p.z - z) < (p.r + Math.max(hw, hd) + 0.14));
+        if (!hit) break;
+        const sgn = ((k & 1) ? 1 : -1) * Math.ceil((k + 1) / 2);
+        x += tx * sgn * 0.55;
+        z += tz * sgn * 0.55;
+      }
+      s.x = x; s.z = z;
+      s.yaw = Math.atan2(best.nx, best.nz);                   // 正面朝屋里（模型正面是 +z）
+      s._ox = x; s._oz = z;                                   // 靠墙是"设计位置"，不再被位移封顶拉回
+      placed.push({ x: s.x, z: s.z, r: Math.max(hw, hd) });
+    }
+
     for (let iter = 0; iter < 5; iter++) {
       for (const s of list) {
         const { hw, hd, h, rc } = info(s);
@@ -2199,23 +2252,16 @@ export class World {
   }
 
   /* =====================================================================
-     水面
+     水面 —— 已整体删除。
+     用户反复指出的"横在地上、一半透明一半不透明、没有贴图"的东西，
+     就是这张盖住全世界的半透明水面板（PlaneGeometry 260×260）。它在
+     河岸/浅滩处一半被地形穿掉、一半露在外面，永远像一张浮在地上的膜。
+     现在溪流与水塘都改成干涸的泥石河床，不再有任何半透明平面。
      ===================================================================== */
-  buildWater(sky, quality) {
-    const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 1, 1);
-    geo.rotateX(-Math.PI / 2);
-    const mat = createWaterMaterial(this.sdf, sky, this.heightTex, {
-      waterY: WATER_LEVEL, steps: quality.waterSteps, ripple: 1.0,
-      lite: !!quality.waterLite,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.y = WATER_LEVEL;
-    mesh.renderOrder = 5;
-    mesh.name = 'water';
-    this.root.add(mesh);
-    this.water = mesh;
-    this.waterMat = mat;
-    return mesh;
+  buildWater() {
+    this.water = null;
+    this.waterMat = null;
+    return null;
   }
 
   /* =====================================================================
