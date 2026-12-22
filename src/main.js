@@ -808,15 +808,6 @@ function currentZone() {
   return '林地';
 }
 
-/** 已搜容器进度（只数已搜完的） */
-function lootProgress() {
-  const C = world && world.containers;
-  if (!C) return { done: 0, total: 0 };
-  let done = 0;
-  for (const c of C.list) if (c.search === 'SEARCHED') done++;
-  return { done, total: C.list.length };
-}
-
 /* ---------------- HUD ---------------- */
 let fpsAccum = 0, fpsFrames = 0;
 function updateHud() {
@@ -843,16 +834,6 @@ function updateHud() {
   if (zn) {
     const z = currentZone();
     if (zn.textContent !== z) zn.textContent = z;
-  }
-  // 已搜容器进度（只在数值变化时改 DOM）
-  const lc = $('loot-count');
-  if (lc) {
-    const p = lootProgress();
-    const key = p.done + '/' + p.total;
-    if (lc.dataset.k !== key) {
-      lc.dataset.k = key;
-      lc.innerHTML = '搜刮 <b>' + p.done + '</b> / ' + p.total;
-    }
   }
 }
 
@@ -1115,24 +1096,15 @@ function updateInteractUI(force = false) {
   }
   loot.hidden = false;
   const nm = document.getElementById('loot-name');
-  const sp = document.getElementById('loot-spec');
   const gd = document.getElementById('loot-grid');
-  const nt = document.getElementById('loot-note');
-  const rs = document.getElementById('loot-result');
   const mag = document.getElementById('loot-mag');
   const cells = c.grid[0] * c.grid[1];
   if (nm && nm.dataset.id !== c.id) {
     nm.dataset.id = c.id;
     nm.textContent = c.spec.name;
-    // 只给玩家看规格与容量：内部 ID 是给我排查用的，绝不能出现在界面上
-    if (sp) sp.textContent = c.grid[0] + ' × ' + c.grid[1] + ' 格位 · 容量 ' + cells;
-    const zn = document.getElementById('loot-zone');
-    if (zn) zn.textContent = ZONE_NAME[c.zone] || '废弃区';
-    const cp = document.getElementById('loot-cap');
-    if (cp) cp.textContent = String(cells);
     if (gd) {
       gd.style.setProperty('--cols', c.grid[0]);
-      // 格子按规格自适应：小箱子格子大、大衣柜格子小，铺满左侧展示区
+      // 格子按规格自适应：小箱子格子大、大衣柜格子小，铺满展示区
       const rows = c.grid[1];
       const cell = Math.round(Math.min(104, Math.max(46, 330 / Math.max(c.grid[0], rows))));
       gd.style.setProperty('--cell', cell + 'px');
@@ -1142,10 +1114,6 @@ function updateInteractUI(force = false) {
       }
     }
   }
-  const fn = document.getElementById('loot-found');
-  if (fn) fn.textContent = String(c.loot && c.loot.items ? c.loot.items.length : 0);
-  const st = document.getElementById('loot-state');
-  if (st) st.textContent = c.search === 'SEARCHED' ? '已搜索' : (c.search === 'SEARCHING' ? '搜索中' : '未搜索');
   const searching = c.search === 'SEARCHING';
   loot.classList.toggle('searching', searching);
   if (mag) {
@@ -1160,29 +1128,6 @@ function updateInteractUI(force = false) {
       mag.classList.add('done');
     }
   }
-  if (rs) {
-    if (c.search === 'SEARCHED') { rs.textContent = '翻遍了 · 内部空置'; rs.classList.add('show'); }
-    else { rs.textContent = ''; rs.classList.remove('show'); }
-  }
-  if (nt) {
-    nt.textContent = searching ? '放大镜正在翻找 · 走开就会中断'
-      : (c.search === 'SEARCHED' ? '这一格已经翻空 · X 关闭' : 'X 关闭');
-  }
-  // 阶段文案 + 耗时：让玩家知道"翻到哪一层了"，而不是干等一条进度条
-  const stage = document.getElementById('loot-stage');
-  const tEl = document.getElementById('loot-time');
-  if (searching) {
-    const p = Math.max(0, Math.min(1, 1 - c.timer / 1.25));
-    const s = p < 0.36 ? '翻找上层' : (p < 0.74 ? '掏进底层' : '扫尾');
-    if (stage) stage.textContent = s + ' ' + Math.round(p * 100) + '%';
-    if (tEl) tEl.textContent = (1.25 - c.timer).toFixed(1) + 's';
-  } else if (c.search === 'SEARCHED') {
-    if (stage) stage.textContent = '已翻空';
-    if (tEl) tEl.textContent = '1.3s';
-  } else {
-    if (stage) stage.textContent = '等待操作';
-    if (tEl) tEl.textContent = '—';
-  }
   // 搜索音效状态机：进页面开始摩擦声 → 搜完/中断收声
   if (searching) {
     if (_searchingId !== c.id) { _searchingId = c.id; audio.searchStart(); }
@@ -1191,16 +1136,6 @@ function updateInteractUI(force = false) {
     _searchingId = '';
     audio.searchStop();
     if (wasHere && c.search === 'SEARCHED') audio.searchDone();
-  }
-  if (searching) {
-    const p = Math.max(0, Math.min(1, 1 - c.timer / 1.25));
-    if (bar) { bar.hidden = false; bar.firstElementChild.style.width = (p * 100).toFixed(1) + '%'; }
-    const lp = document.getElementById('loot-prog');
-    if (lp) { lp.hidden = false; lp.firstElementChild.style.width = (p * 100).toFixed(1) + '%'; }
-  } else {
-    if (bar && !bar.hidden) bar.hidden = true;
-    const lp = document.getElementById('loot-prog');
-    if (lp && !lp.hidden) lp.hidden = true;
   }
 }
 

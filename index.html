@@ -7,7 +7,7 @@
 <meta name="description" content="北欧乡村废墟 · 实时体素光线追踪反射 · 第一人称摸金地图" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230d1114'/%3E%3Ctext x='16' y='22' font-family='Helvetica,Arial' font-size='14' font-weight='bold' fill='%23cfe3f0' text-anchor='middle'%3ENR%3C/text%3E%3C/svg%3E" />
 <meta name="theme-color" content="#0b0d10" />
-<link rel="stylesheet" href="./styles.css?v=f2df2487" />
+<link rel="stylesheet" href="./styles.css?v=0380c2a7" />
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -69,8 +69,6 @@
     <div class="zone-line">
       <span class="zone-dot"></span>
       <span id="zone-name">村舍区</span>
-      <span class="zone-sep">·</span>
-      <span id="loot-count">搜刮 0 / 0</span>
     </div>
     <div class="tags">
       <span id="weather-tag">阴天</span>
@@ -112,14 +110,12 @@
     <span class="ik">F</span><span id="interact-text">搜索</span>
   </div>
   <div id="interact-bar" hidden><i></i></div>
-  <!-- 容器页面：F 交互进入，整屏大界面（左格子 + 右信息），当前内部为空 -->
+  <!-- 容器页面：F 交互进入。只有容器本身（格子）+ 放大镜动作，不给任何数字与文字状态 -->
   <div id="loot" hidden>
     <div class="loot-panel">
       <div class="loot-head">
         <div class="loot-title">
           <span id="loot-name">容器</span>
-          <span id="loot-spec">容量 4 格</span>
-          <span id="loot-stage">等待操作</span>
         </div>
         <button id="loot-x" title="关闭 (X)">×</button>
       </div>
@@ -127,21 +123,8 @@
         <div class="loot-gridwrap">
           <div id="loot-grid"></div>
           <div id="loot-mag"><div class="mag-lens"></div><div class="mag-handle"></div></div>
-          <div id="loot-result">什么都没有</div>
-        </div>
-        <div class="loot-side">
-          <div class="loot-zone" id="loot-zone">区域</div>
-          <div class="loot-stats">
-            <div><b id="loot-cap">4</b><span>容量</span></div>
-            <div><b id="loot-found">0</b><span>已找到</span></div>
-            <div><b id="loot-time">—</b><span>耗时</span></div>
-            <div><b id="loot-state">未搜索</b><span>状态</span></div>
-          </div>
-          <div class="loot-tip">按 <b>F</b> 再搜一次<br>按 <b>X</b> 关闭</div>
         </div>
       </div>
-      <div id="loot-prog" hidden><i></i></div>
-      <div id="loot-note">搜索中…</div>
     </div>
   </div>
   <div id="perf-note"></div>
@@ -208,7 +191,7 @@
     var el = document.getElementById('load-text');
     var bar = document.getElementById('bar');
     var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=42aebc57';
+    var APP = './src/app.min.js?v=51d053f8';
     var TOTAL_FALLBACK = 655316;
     var show = function (txt, pct) {
       if (el) el.textContent = txt;
@@ -272,7 +255,7 @@
     }, 3000);
   })();
 </script>
-<script type="module" src="./src/app.min.js?v=42aebc57"
+<script type="module" src="./src/app.min.js?v=51d053f8"
         onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
 </body>
 </html>

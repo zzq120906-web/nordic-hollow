@@ -15,6 +15,12 @@ import { ContainerManager } from './containers.js';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
+/* 体检开关：?va=1 时把每一个"只画不撞"的方块记进 window.__visAudit，
+   给审计脚本比对世界里的实体碰撞，专门抓"看着是实心、其实能穿过去"的假道具。 */
+const VIS_AUDIT = (typeof location !== 'undefined' && /[?&]va=1\b/.test(location.search))
+  ? (typeof window !== 'undefined' ? (window.__visAudit = []) : [])
+  : null;
+
 /** 局部坐标系（绕 Y 轴旋转） */
 class Frame {
   constructor(x, y, z, rot = 0) {
@@ -114,6 +120,14 @@ export class World {
         hx: sx / 2, hz: sz / 2,
         minY: wy - sy / 2, maxY: wy + sy / 2,
         step: opts.step !== false,
+      });
+    } else if (VIS_AUDIT) {
+      // ?va=1 体检：记下"只有视觉、没有碰撞"的方块，供审计脚本挑出假实体
+      VIS_AUDIT.push({
+        x: +wx.toFixed(2), y: +wy.toFixed(2), z: +wz.toFixed(2),
+        sx: +sx.toFixed(2), sy: +sy.toFixed(2), sz: +sz.toFixed(2),
+        yaw: +(f.rot + (opts.ry || 0)).toFixed(3),
+        mat: (mat && mat.name) || '',
       });
     }
     if (opts.sdf !== false) {
@@ -994,9 +1008,9 @@ export class World {
       // 碰撞体按真实椭球包裹：顶面 = 石头上表面，既能站上去也不会半身陷进石头里
       const topY = y + syy * 0.80;
       const rad = Math.max(sxx, szz) * 0.78;
-      if (s > 0.70) {
+      if (s > 0.32) {
         // 只有"矮到能当下脚点"的石头才给 step，否则玩家走过路边会瞬间被弹到石顶（像瞬移）
-        const stepOK = (topY - hMin) <= 0.52;
+        const stepOK = (topY - hMin) <= 0.58;
         this.colliders.push({
           cx: x, cz: z, yaw: 0, hx: rad * 0.86, hz: rad * 0.86,
           minY: hMin - 0.6, maxY: topY, step: stepOK,
@@ -1220,13 +1234,13 @@ export class World {
 
     // ---------- 基坑杂物 ----------
     for (let i = 0; i < 4; i++) {
-      this.box(f, M.hay, 2.85, 0.16, 13.1 + i * 0.03, 0.62, 0.3, 0.42, { ry: 0.12 * i, collide: false, sdf: false, color: 0xb9a878 });
+      this.box(f, M.hay, 2.85, 0.16, 13.1 + i * 0.03, 0.62, 0.3, 0.42, { ry: 0.12 * i, sdf: false, color: 0xb9a878 });
     }
     this.barrel(f.wx(2.75, 8.4), f.wz(2.75, 8.4));
     // 基坑里再堆点工事杂物：沙袋、木箱、卷起的油布、废油桶
     for (let i = 0; i < 5; i++) {
       this.box(f, M.hay, -2.9, 0.18 + i * 0.22, 10.4 + i * 0.55, 0.95, 0.22, 0.42,
-        { ry: 0.06 * i, collide: false, sdf: false, color: 0xb3a276 });
+        { ry: 0.06 * i, sdf: false, color: 0xb3a276 });
     }
     this.crate(f, -2.6, Math.max(0.02, nat(-2.6, 13.6)) + 0.02, 13.6, 0.85, 0.35);
     this.barrel(f.wx(-2.4, 8.0), f.wz(-2.4, 8.0));
@@ -2103,15 +2117,15 @@ export class World {
     this.buildExpansion();
     onProgress && onProgress(0.52);
 
-    // 栅栏
+    // 栅栏（西段避开溪流：原来的 -40→-26 直接横跨河面，横杆就悬在水上）
     this.fence(-30, -22, -8, -6, { lean: 0.2 });
     this.fence(-8, -6, 2, 2);
     this.fence(6, 16, 20, 26);
     this.fence(24, 2, 24, 18, { lean: 0.24 });
-    this.fence(-40, 4, -26, 16, { lean: 0.3 });
+    this.fence(-26, 4, -13, 15, { lean: 0.3 });
 
-    // 电线杆
-    this.powerLine([[-58, -50], [-42, -40], [-26, -30], [-12, -22], [2, -14], [16, -18], [30, -22], [44, -26]]);
+    // 电线杆（跨河长档：两根杆都站在干岸上，中间是空跨）
+    this.powerLine([[-58, -50], [-38, -44], [-26, -30], [-12, -22], [2, -14], [16, -18], [30, -22], [44, -26]]);
 
     // 杂物
     this.barrel(-12.5, -7.5);
@@ -2155,8 +2169,8 @@ export class World {
     }
 
     onProgress && onProgress(0.8);
-    // 战斗/水边杂物
-    this.fence(-52, -30, -44, -14, { lean: 0.35 });
+    // 战斗/水边杂物（沿着西岸走，别伸进河里）
+    this.fence(-56, -30, -50, -14, { lean: 0.35 });
 
     // 容器（必须在 SDF 烘焙之前建好，反射里才能看到）
     this.containers = new ContainerManager(this.scene, this);

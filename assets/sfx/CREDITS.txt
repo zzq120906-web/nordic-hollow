@@ -1,0 +1,31 @@
+NORDIC RUINS · 音效素材来源与授权
+==================================
+
+全部为真实录音，均为 CC0 1.0（公有领域，可商用、无需署名）。
+原始下载自 OpenGameArt.org，为避免繁重的网络请求已统一放在 assets/sfx/ 下。
+
+文件名                        原始素材 / 作者                           授权
+------------------------------------------------------------------------------------
+step_gravel.ogg               [kdd] Different Steps（gravel）           CC0
+step_grass1.ogg               [kdd] Different Steps（leaves01）         CC0
+step_grass2.ogg               [kdd] Different Steps（leaves02）         CC0
+step_mud.ogg                  [kdd] Different Steps（mud02）            CC0
+step_stone.ogg                [kdd] Different Steps（stone01）          CC0
+step_wood1/2/3.ogg            [kdd] Different Steps（wood01-03）        CC0
+metal1.wav / metal2.wav       Metal Impact Sounds（clink1 / clink3）    CC0
+thud1.wav / thud2.wav         Metal Impact Sounds（thud2 / thud3）      CC0
+wind.mp3                      Winter Wind（OpenGameArt）                CC0
+rain.ogg                      Amb Rain Loop 1（OpenGameArt）            CC0
+birds.ogg                     Ambient Bird Sounds（isaiah658）          CC0
+
+素材页：
+  https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+  https://opengameart.org/content/metal-impact-sounds
+  https://opengameart.org/content/winter-wind
+  https://opengameart.org/content/amb-rain-loop-1
+  https://opengameart.org/content/ambient-bird-sounds
+
+运行时处理（src/audio.js）：
+  · 每条采样解码后估算 RMS，统一归一化到同一响度；
+  · 环境层不用 loop 点，提前 xfade 秒叠一条新采样做无缝交叉；
+  · 进屋 / 进地堡的闷音是连续插值的低通，不再有档位跳变。

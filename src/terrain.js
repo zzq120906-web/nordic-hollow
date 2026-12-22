@@ -267,6 +267,21 @@ function terrainBase(x, z) {  // 大尺度丘陵
     h += 0.05 * rw * pfbm(x * 0.9, z * 0.9, 2, 4096, 0.5);
   }
 
+  /* 干燥岸线保护 —— 修"水悬在半空"的根因：
+     西侧洼地的自然地面本来就低于水面（-1.0 左右），而水面遮罩只覆盖河道和池塘，
+     于是水在遮罩边界被硬切一刀，看起来就是一张浮在干地上方的板子。
+     这里把**水域范围以外**、低于水面的地面平滑抬到水面稍上方（只抬不削），
+     水就真正贴着岸走；河道内侧（wet≈1）完全不动，河床还是 -1.75。 */
+  {
+    const wetC = 1 - sstep(0.86, 1.14, dc / Math.max(halfW, 0.001));
+    const wetP = 1 - sstep(0.96, 1.30, dp);
+    const wet = Math.max(wetC, wetP);
+    const dry = WATER_LEVEL + 0.20;
+    if (h < dry && wet < 0.999) {
+      h += (dry - h) * (1 - wet) * 0.95;
+    }
+  }
+
   return h;
 }
 
