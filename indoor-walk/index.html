@@ -88,7 +88,7 @@ function canvasTexture(draw,size=512,repeatX=1,repeatY=1){const c=document.creat
 function makeTileTexture(base,colors,seed){let s=seed||1;const rand=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};return canvasTexture((ctx,n)=>{ctx.fillStyle="#252a27";ctx.fillRect(0,0,n,n);const cols=12,rows=12,cell=n/cols;for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let c=colors[Math.floor(rand()*colors.length)];ctx.fillStyle=c;ctx.fillRect(x*cell+2,y*cell+2,cell-4,cell-4);let g=ctx.createLinearGradient(x*cell,y*cell,x*cell+cell,y*cell+cell);g.addColorStop(0,"rgba(255,255,255,"+(0.04+rand()*.08)+")");g.addColorStop(1,"rgba(0,0,0,"+(0.08+rand()*.14)+")");ctx.fillStyle=g;ctx.fillRect(x*cell+2,y*cell+2,cell-4,cell-4);for(let k=0;k<4;k++){ctx.fillStyle="rgba(25,23,19,"+(rand()*.11)+")";ctx.beginPath();ctx.ellipse(x*cell+rand()*cell,y*cell+rand()*cell,rand()*10+1,rand()*5+1,rand()*3,0,Math.PI*2);ctx.fill();}}for(let i=0;i<1600;i++){ctx.fillStyle="rgba(16,18,17,"+(rand()*.2)+")";ctx.fillRect(rand()*n,rand()*n,rand()*3+1,rand()*3+1);}},512,6,7);}
 function makeNoiseTexture(){let s=928374;const rand=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};return canvasTexture((ctx,n)=>{ctx.fillStyle="#777";ctx.fillRect(0,0,n,n);for(let i=0;i<26000;i++){let a=rand()*.22;ctx.fillStyle=rand()>.5?"rgba(255,255,255,"+a+")":"rgba(0,0,0,"+a+")";let r=rand()*5+.4;ctx.fillRect(rand()*n,rand()*n,r,r);}},512,3,3);}
 function makeRippleNormal(){return canvasTexture((ctx,n)=>{ctx.fillStyle="rgb(128,128,255)";ctx.fillRect(0,0,n,n);for(let i=0;i<1500;i++){const x=Math.random()*n,y=Math.random()*n,r=2+Math.random()*16;ctx.strokeStyle="rgba("+(100+Math.random()*55)+","+(100+Math.random()*55)+",255,"+(Math.random()*.36)+")";ctx.lineWidth=.7+Math.random()*1.5;ctx.beginPath();ctx.ellipse(x,y,r,r*(.35+Math.random()*.5),Math.random()*3,0,Math.PI*2);ctx.stroke();}},256,4,8);}
-const dirtNoise=makeNoiseTexture();dirtNoise.colorSpace=THREE.NoColorSpace;
+const dirtNoise=makeNoiseTexture();dirtNoise.colorSpace=THREE.NoColorSpace;dirtNoise.colorSpace=THREE.NoColorSpace;
 const floorMap=makeTileTexture("#66705e",["#68705e","#777765","#5b665b","#827e68","#666c5e","#565d55"],21);
 const wallMap=makeTileTexture("#536b61",["#405f58","#4c6e62","#58766b","#687c6b","#48675e","#75806b"],98);
 const poolMap=makeTileTexture("#52766e",["#42716a","#47786f","#5a8176","#3d665f","#6a8477"],47);
@@ -117,6 +117,7 @@ function createPillar(x,z){addBox(x,.2,z,1.75,.4,1.75,concreteMat);addBox(x,4.25
 function makeShowerHead(x,y,z){addBox(x,y,z,.12,.18,.12,ironMat);addBeam(v3(x,y,z),v3(x+.48,y,z),.045,rustMat);addCylinder(x+.58,y,z,.19,.19,.075,ironMat,20,{rx:Math.PI/2});for(let i=0;i<6;i++)addCylinder(x+.5+(i%3)*.07,y-.11,z+Math.floor(i/3)*.07,.012,.012,.06,brassMat,6);}
 function createShowerWing(){// East annex: changing / shower rooms and service office
   addBox(26, -.34,0,16,.65,44,concreteMat);
+  for(let z=-19;z<=19;z+=6){if(z===-13||z===-7)continue;addBox(26,10.0,z,15.8,.42,5.65,ceilingMat,{cast:false});}
   addBox(34,4.7,0,.75,9.4,44,wallTileMat,{solid:true});
   addBox(26,4.7,22,16,9.4,.75,wallTileMat,{solid:true});
   addBox(26,4.7,-22,16,9.4,.75,wallTileMat,{solid:true});
@@ -173,7 +174,7 @@ function createPool(){// Main drained/partially flooded basin
   addBox(px,-.02,pz+pd/2,pw,.2,.58,wallTileMat);
   // pool depth rings / faded lane strips under water
   for(let i=0;i<4;i++)addBox(px-3.2+i*2.0,-1.29,pz, .055,.015,pd-1.0,new THREE.MeshStandardMaterial({color:0x819187,roughness:.8}));
-  waterNormal=makeRippleNormal();
+  waterNormal=makeRippleNormal();waterNormal.colorSpace=THREE.NoColorSpace;
   waterMat=new THREE.MeshPhysicalMaterial({color:0x294844,metalness:.08,roughness:.2,clearcoat:.8,clearcoatRoughness:.18,normalMap:waterNormal,normalScale:new THREE.Vector2(.18,.18),envMapIntensity:1.0,transparent:false,side:THREE.DoubleSide});
   const water=new THREE.Mesh(new THREE.PlaneGeometry(pw-.85,pd-1.0,1,1),waterMat);water.rotation.x=-Math.PI/2;water.position.set(px,-.42,pz);water.receiveShadow=true;scene.add(water);water.name="pool-water";
   // metal ladders at two ends
@@ -199,8 +200,8 @@ function createMainHall(){// outer shell, old tiled lower walls and plaster abov
   addBox(18.0,4.8,-19.8,.8,9.6,14.4,wallTileMat,{solid:true});
   addBox(18.0,4.8,7.2,.8,9.6,39.6,wallTileMat,{solid:true});
   addBox(18.0,8.6,-10,.8,1.2,8.0,concreteMat);
-  addBox(18.42,1.65,-9.9,.12,3.3,7.8,wallTileMat);
-  addBox(18.42,6.4,-9.9,.12,5.4,7.8,plasterMat);
+  addBox(18.42,4.5,-13.0,.5,9,.36,wallTileMat,{solid:true});
+  addBox(18.42,4.5,-7.0,.5,9,.36,wallTileMat,{solid:true});
   // west window wall: tiled plinth, upper wall, structural piers around the arched bays
   addBox(-18,0.72,0,.8,1.44,54.4,wallTileMat,{solid:true});
   addBox(-18,8.15,0,.8,3.7,54.4,plasterMat,{solid:true});
