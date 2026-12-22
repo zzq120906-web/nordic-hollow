@@ -88,7 +88,7 @@ function canvasTexture(draw,size=512,repeatX=1,repeatY=1){const c=document.creat
 function makeTileTexture(base,colors,seed){let s=seed||1;const rand=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};return canvasTexture((ctx,n)=>{ctx.fillStyle="#252a27";ctx.fillRect(0,0,n,n);const cols=12,rows=12,cell=n/cols;for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let c=colors[Math.floor(rand()*colors.length)];ctx.fillStyle=c;ctx.fillRect(x*cell+2,y*cell+2,cell-4,cell-4);let g=ctx.createLinearGradient(x*cell,y*cell,x*cell+cell,y*cell+cell);g.addColorStop(0,"rgba(255,255,255,"+(0.04+rand()*.08)+")");g.addColorStop(1,"rgba(0,0,0,"+(0.08+rand()*.14)+")");ctx.fillStyle=g;ctx.fillRect(x*cell+2,y*cell+2,cell-4,cell-4);for(let k=0;k<4;k++){ctx.fillStyle="rgba(25,23,19,"+(rand()*.11)+")";ctx.beginPath();ctx.ellipse(x*cell+rand()*cell,y*cell+rand()*cell,rand()*10+1,rand()*5+1,rand()*3,0,Math.PI*2);ctx.fill();}}for(let i=0;i<1600;i++){ctx.fillStyle="rgba(16,18,17,"+(rand()*.2)+")";ctx.fillRect(rand()*n,rand()*n,rand()*3+1,rand()*3+1);}},512,6,7);}
 function makeNoiseTexture(){let s=928374;const rand=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};return canvasTexture((ctx,n)=>{ctx.fillStyle="#777";ctx.fillRect(0,0,n,n);for(let i=0;i<26000;i++){let a=rand()*.22;ctx.fillStyle=rand()>.5?"rgba(255,255,255,"+a+")":"rgba(0,0,0,"+a+")";let r=rand()*5+.4;ctx.fillRect(rand()*n,rand()*n,r,r);}},512,3,3);}
 function makeRippleNormal(){return canvasTexture((ctx,n)=>{ctx.fillStyle="rgb(128,128,255)";ctx.fillRect(0,0,n,n);for(let i=0;i<1500;i++){const x=Math.random()*n,y=Math.random()*n,r=2+Math.random()*16;ctx.strokeStyle="rgba("+(100+Math.random()*55)+","+(100+Math.random()*55)+",255,"+(Math.random()*.36)+")";ctx.lineWidth=.7+Math.random()*1.5;ctx.beginPath();ctx.ellipse(x,y,r,r*(.35+Math.random()*.5),Math.random()*3,0,Math.PI*2);ctx.stroke();}},256,4,8);}
-const dirtNoise=makeNoiseTexture();
+const dirtNoise=makeNoiseTexture();dirtNoise.colorSpace=THREE.NoColorSpace;
 const floorMap=makeTileTexture("#66705e",["#68705e","#777765","#5b665b","#827e68","#666c5e","#565d55"],21);
 const wallMap=makeTileTexture("#536b61",["#405f58","#4c6e62","#58766b","#687c6b","#48675e","#75806b"],98);
 const poolMap=makeTileTexture("#52766e",["#42716a","#47786f","#5a8176","#3d665f","#6a8477"],47);
@@ -136,7 +136,7 @@ function createShowerWing(){// East annex: changing / shower rooms and service o
   for(let i=0;i<7;i++){const x=30.3+(i%2)*1.5,z=5+Math.floor(i/2)*2.4;addBox(x,1.0,z,1.15,2.0,.62,i%3===0?rustMat:ironMat,{solid:true});addBox(x,1.95,z,.94,.08,.68,concreteMat);}
   addBox(28.2,.48,17.8,7,.16,.52,woodMat,{solid:true});for(let i=0;i<5;i++)addBox(25.5+i*.55,.6,17.8,.46,.17,.58,woodMat);
   // office partition and desk room on the north end
-  addBox(26,4.0,-11.0,16,8,.35,wallTileMat,{solid:true});
+  
   addBox(18.5,3.8,-16.3,.5,7.6,11.4,wallTileMat,{solid:true});
   addBox(33.55,3.8,-16.3,.5,7.6,11.4,wallTileMat,{solid:true});
   addBox(26,7.6,-16.3,15,.45,11.4,concreteMat);
@@ -151,10 +151,10 @@ function createShowerWing(){// East annex: changing / shower rooms and service o
   for(let i=0;i<8;i++)addCylinder(22.6+i*.22,.7,-20.8,.055,.055,1.25,ironMat,8,{rx:Math.PI/2});
   addBox(23.3,1.55,-20.8,2.1,.14,.16,rustMat);
 }
-function createRoof(){addBox(0,10.15,0,37,.55,55,ceilingMat);for(let z=-24;z<=24;z+=6){addBox(0,9.4,z,36,.35,.42,rustMat);addBox(0,8.95,z,36,.22,.24,ironMat);for(let x=-16;x<=16;x+=4){addBox(x,9.05,z,.18,.55,.24,ironMat);}}for(let x=-15;x<=15;x+=6){addBox(x,9.4,0,.32,.32,53,rustMat);} // truss braces
+function createRoof(){for(let z=-24;z<=24;z+=6){addBox(0,9.4,z,36,.35,.42,rustMat);addBox(0,8.95,z,36,.22,.24,ironMat);for(let x=-16;x<=16;x+=4){addBox(x,9.05,z,.18,.55,.24,ironMat);}}for(let x=-15;x<=15;x+=6){addBox(x,9.4,0,.32,.32,53,rustMat);} // truss braces
   for(let z=-21;z<=21;z+=12){addBeam(v3(-16,8.8,z),v3(0,9.6,z),.12,ironMat);addBeam(v3(0,9.6,z),v3(16,8.8,z),.12,ironMat);addBeam(v3(-16,8.8,z),v3(16,8.8,z),.1,rustMat);}
   // broken roof glazing and skylight apertures, edges remain framed
-  for(const z of [-15,9]){addBox(-1,10.02,z,7,.09,4.5,glassMat,{cast:false});addBox(7,10.02,z,5,.09,4.5,glassMat,{cast:false});}
+  for(let z=-24;z<=24;z+=6){if(z===-12||z===12)continue;addBox(0,10.12,z,36,.34,5.65,ceilingMat,{cast:false});}for(const z of [-12,12]){addBox(-2.5,9.95,z,7,.08,5.7,glassMat,{cast:false});addBox(7.5,9.95,z,6,.08,5.7,glassMat,{cast:false});}
   // exposed daylight opening with rusty ribs
   for(const z of [-16,-14,8,10])addBox(2.5,9.82,z,.13,.25,.18,rustMat);
 }
@@ -247,7 +247,7 @@ function createExterior(){// muted daylight silhouettes beyond the windows, not 
 }
 function createDust(){const n=1100,positions=new Float32Array(n*3),speeds=new Float32Array(n);for(let i=0;i<n;i++){positions[i*3]=-16+Math.random()*32;positions[i*3+1]=.4+Math.random()*8.6;positions[i*3+2]=-26+Math.random()*52;speeds[i]=.04+Math.random()*.09;}const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.BufferAttribute(positions,3));const mat=new THREE.PointsMaterial({color:0xdacba9,size:.035,transparent:true,opacity:.32,depthWrite:false,sizeAttenuation:true});const pts=new THREE.Points(geo,mat);scene.add(pts);return {pts,speeds};}
 function setupLighting(){const hemi=new THREE.HemisphereLight(0xbec7c4,0x292722,1.45);scene.add(hemi);const sun=new THREE.DirectionalLight(0xffdfaa,3.1);sun.position.set(-10,15,3);sun.target.position.set(5,0,2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-28;sun.shadow.camera.right=28;sun.shadow.camera.top=22;sun.shadow.camera.bottom=-22;sun.shadow.camera.near=.5;sun.shadow.camera.far=65;sun.shadow.bias=-.00025;sun.shadow.normalBias=.035;scene.add(sun,sun.target);const cool=new THREE.DirectionalLight(0x9bb4c5,.65);cool.position.set(7,10,-20);scene.add(cool);for(let i=0;i<8;i++){const l=new THREE.PointLight(0xffdda7,95,17,2);l.position.set(-14,5.3,-21+i*6);scene.add(l);}const spill=new THREE.PointLight(0xffc98b,48,12,2);spill.position.set(25,3,-16);scene.add(spill);}
-function buildScene(){scene=new THREE.Scene();scene.background=new THREE.Color(0x20292a);scene.fog=new THREE.FogExp2(0x242d2b,.009);scene.add(new THREE.AmbientLight(0xffffff,.12));
+function buildScene(){scene.background=new THREE.Color(0x20292a);scene.fog=new THREE.FogExp2(0x242d2b,.009);scene.add(new THREE.AmbientLight(0xffffff,.12));
   createMainHall();updateProgress(.25,"正在搭建主泳池大厅与拱形高窗…");
   createPool();updateProgress(.39,"正在生成泳池、瓷砖与水面…");
   createShowerWing();updateProgress(.53,"正在构建旧淋浴间与服务室…");
@@ -257,7 +257,7 @@ function buildScene(){scene=new THREE.Scene();scene.background=new THREE.Color(0
   const cubeTarget=new THREE.WebGLCubeRenderTarget(256,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
   const cubeCam=new THREE.CubeCamera(.2,90,cubeTarget);cubeCam.position.set(0,6,0);scene.add(cubeCam);
   const water=scene.getObjectByName("pool-water");if(water)water.visible=false;renderer.compile(scene,camera);cubeCam.update(renderer,scene);if(water)water.visible=true;scene.environment=cubeTarget.texture;
-  if(waterMat)waterMat.envMap=cubeTarget.texture;
+  if(waterMat){waterMat.envMap=cubeTarget.texture;waterMat.needsUpdate=true;}
   const dust=createDust();return dust;
 }
 let dustSystem=null;
@@ -323,7 +323,7 @@ function tick(){requestAnimationFrame(tick);if(!renderer||!camera||!scene)return
   adaptTimer+=dt;if(adaptTimer>4){adaptTimer=0;if(fps>0&&fps<25&&quality!=="low"){renderer.setPixelRatio(Math.max(.65,renderer.getPixelRatio()*.85));}else if(fps>48&&quality==="high"&&renderer.getPixelRatio()<Math.min(devicePixelRatio||1,1.65)){renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.65));}renderer.setSize(innerWidth,innerHeight,false);}
   updateLocation();
 }
-async function boot(){try{updateProgress(.04,"正在初始化 WebGL 渲染器…");createRenderer();createPlayer();clock=new THREE.Clock();dustSystem=buildScene();setQuality("high");updateProgress(1,"场景已经就绪");await new Promise(r=>setTimeout(r,500));loading.style.display="none";start.style.display="grid";tick();}catch(err){console.error(err);loadtxt.textContent="场景初始化失败："+(err.message||err);$("loadsub").textContent="请刷新页面重试；若设备不支持 WebGL，请更换浏览器。";}}
+async function boot(){try{updateProgress(.04,"正在初始化 WebGL 渲染器…");createRenderer();scene=new THREE.Scene();createPlayer();clock=new THREE.Clock();dustSystem=buildScene();setQuality("high");updateProgress(1,"场景已经就绪");await new Promise(r=>setTimeout(r,500));loading.style.display="none";start.style.display="grid";tick();}catch(err){console.error(err);loadtxt.textContent="场景初始化失败："+(err.message||err);$("loadsub").textContent="请刷新页面重试；若设备不支持 WebGL，请更换浏览器。";}}
 boot();
 </script>
 </body>
