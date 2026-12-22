@@ -40,6 +40,7 @@ export class World {
     this.sky = sky;
     this.colliders = [];
     this.ramps = [];               // 连续坡道（楼梯用）：可走，但不产生"墙"式推挤
+    this.doorZones = [];           // 门洞禁区：容器靠墙摆放时必须绕开，否则会堵门
     this.footprints = [];
     this.underground = [];       // 有顶的地下空间：走廊 / 主室
     this.wireSegs = [];          // 电线在 XZ 上的投影线段，用于树木避让
@@ -358,6 +359,7 @@ export class World {
     // 东山墙（带大门）
     this.plankWall(f, { axis: 'z', line: W / 2, from: -D / 2, to: D / 2, height: wallH, thick: 0.075, mat: M.red, base: 0.30, breakage: 0.06, openings: [doorOpening], sdfColor: 0x8a4a3c });
     this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: wallH, thick: 0.075, mat: M.red, base: 0.30, breakage: 0.16, sdfColor: 0x8a4a3c });
+    this.doorZones.push({ x: f.wx(W / 2, 0), z: f.wz(W / 2, 0), r: 2.0 });
 
     // 山墙上部三角（跟随坡度，底部与墙顶严丝合缝）
     const gableBase = 0.30 + wallH;
@@ -517,6 +519,7 @@ export class World {
     // 一块旧门板斜靠在外墙上（有厚度、有碰撞），门洞本身完全敞开
     this.box(f, M.grey, -1.2 - 1.16, 0.30 + 1.12, D / 2 + 0.16, 1.02, 2.2, 0.075,
       { ry: 0.14, rz: 0.02, sdfColor: 0x7c6d59 });
+    this.doorZones.push({ x: f.wx(-1.2, D / 2), z: f.wz(-1.2, D / 2), r: 1.6 });
 
     // 山墙（三角形，底部与墙顶对齐）
     const fgBase = 0.30 + wallH;
@@ -952,7 +955,12 @@ export class World {
 
   barrel(x, z, tipped = false) {
     const M = this.mats;
-    const y = terrainHeight(x, z);
+    // 坡地上只看中心点会悬空：取落点周围一圈的最低地面，让桶"坐"进坡里
+    let y = terrainHeight(x, z);
+    for (const [ox, oz] of [[0.28, 0], [-0.28, 0], [0, 0.28], [0, -0.28]]) {
+      y = Math.min(y, terrainHeight(x + ox, z + oz));
+    }
+    y -= 0.02;
     const g = new THREE.CylinderGeometry(0.29, 0.29, 0.86, 12, 1, false);
     const m = new THREE.Mesh(g, M.rust);
     if (tipped) {
@@ -1137,6 +1145,7 @@ export class World {
     this.box(f, M.rust, 1.13, doorTopL / 2 - 0.05, BUNKER.z0 - 1.02, 1.1, doorTopL - 0.12, 0.09, { ry: 1.34, collide: false, sdf: false });
     // 门楣压在墙顶上（以前固定在 doorTopL+0.42，墙不够高时整条悬在门洞上方）
     this.box(f, M.roofRust, 0.345, THl + 0.09, BUNKER.z0 - 0.24, 1.95, 0.18, 0.66, { collide: false, sdf: false });
+    this.doorZones.push({ x: f.wx(0.345, BUNKER.z0), z: f.wz(0.345, BUNKER.z0), r: 1.7 });
 
     // ---------- 地下：走廊 + 主室 ----------
     const C = { x0: -0.9, x1: 1.55, z0: -1.2, z1: BUNKER.z0 };
@@ -1467,6 +1476,14 @@ export class World {
     for (const s of list) {
       if (s.snap === false) continue;
       s.y = supportY(s) + 0.015;
+      // 野外容器：坡地上按脚下最低地面落地，别浮在半空
+      if (!this.footprints.some((fp) => Math.hypot(s.x - fp.x, s.z - fp.z) < fp.r * 0.85)) {
+        let g = terrainHeight(s.x, s.z);
+        for (const [ox, oz] of [[0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) {
+          g = Math.min(g, terrainHeight(s.x + ox, s.z + oz));
+        }
+        s.y = Math.min(s.y, g + 0.015);
+      }
     }
 
     /* 第二步：室内容器靠墙摆——按"这里住的人会把柜子放在哪"来放。
@@ -1523,6 +1540,8 @@ export class World {
         x += tx * sgn * 0.55;
         z += tz * sgn * 0.55;
       }
+      // 门口不是放柜子的地方：门洞半径内一律不靠
+      if (this.doorZones.some((d) => Math.hypot(x - d.x, z - d.z) < d.r)) continue;
       s.x = x; s.z = z;
       s.yaw = Math.atan2(best.nx, best.nz);                   // 正面朝屋里（模型正面是 +z）
       s._ox = x; s._oz = z;                                   // 靠墙是"设计位置"，不再被位移封顶拉回
@@ -1716,6 +1735,8 @@ export class World {
     }
     // 门槛石
     this.box(f, M.plinth, doorU, plinth + 0.03, -D / 2 + 0.06, dw + 0.2, 0.10, 0.5, { color: 0x7d766b });
+    // 记下门洞位置：容器靠墙摆放时要绕开，不能再把柜子推到门口
+    this.doorZones.push({ x: f.wx(doorU, -D / 2), z: f.wz(doorU, -D / 2), r: 1.55 });
 
     // 门口石阶：从门槛逐级向下走到屋外真实地面，每级 0.22 m，最多 12 级
     {
