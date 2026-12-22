@@ -88,13 +88,3 @@ npx serve .        # 或 python -m http.server
 ## 调试参数
 
 `?tier=low|medium|high|ultra`、`?taa=0`、`?shadows=0`、`?grass=N`、`?ssao=0`、`?ao=<强度>`、`?aodbg=1`、`?t=1`（控制台打印各阶段耗时）。控制台可用的调试入口：`window.__game`（`setView / setWeather / setStance / pause / fps / frameMs / tier / info / hideUI`）。
-
-
-## 室内探索场景：静默浴场
-
-独立第一人称室内步行探索页面（不替换北欧森林主场景）：
-
-- 在线入口：<https://zzq120906-web.github.io/nordic-hollow/indoor-walk/>
-- 场景包含废弃泳池大厅、拱形高窗、旧淋浴间、管理室、积水与环境细节。
-- 桌面：WASD 移动、鼠标环视、Shift 快走、F 手电筒、E 查看场景线索。
-- 手机 / 平板：左侧摇杆移动、右侧拖动环视，支持快走、手电筒与近距离查看。

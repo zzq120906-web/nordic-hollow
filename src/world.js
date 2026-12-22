@@ -610,6 +610,10 @@ export class World {
         const z = hole.z1 - run * (i + 0.5);
         this.box(f, M.greyDark, (hole.x0 + hole.x1) / 2, y - 0.05, z, (hole.x1 - hole.x0) - 0.12, 0.09, run * 1.05,
           { color: 0x7a6549, collide: false });
+        // 立板：补上踏板之间的空档，否则从下往上看是一排悬空的板子
+        this.box(f, M.greyDark, (hole.x0 + hole.x1) / 2, y - 0.05 - rise * 0.5, hole.z1 - run * (i + 1) + 0.035,
+          (hole.x1 - hole.x0) - 0.14, rise + 0.02, 0.05,
+          { color: 0x6b5740, collide: false, sdf: false });
       }
       // 行走面：从楼梯口地面平滑爬到二楼楼板
       this.ramp(f, (hole.x0 + hole.x1) / 2, hole.z1 + 0.15, 0.30,
@@ -1054,6 +1058,15 @@ export class World {
       dome.rotation.y = Math.atan2(Math.cos(rot), -Math.sin(rot));
       dome.castShadow = true; dome.receiveShadow = true;
       this.root.add(dome);
+      // 裙脚：半球赤道压在坡面上会露出一圈"悬在半空"的边，往下补一段倒锥形
+      // 岩体插进土里，边缘就再也看不出来
+      const skirt = new THREE.Mesh(
+        new THREE.CylinderGeometry(6.55, 7.35, 4.2, 28, 1, true), M.rockBig,
+      );
+      skirt.position.set(px, domeY - 1.55 - 1.85, pz);
+      skirt.rotation.y = Math.atan2(Math.cos(rot), -Math.sin(rot));
+      skirt.castShadow = true; skirt.receiveShadow = true;
+      this.root.add(skirt);
       this.sdf.addSphere(px, domeY - 0.2, pz, 6.2, 0x4a4a40);
       // 封土堆也要有实体：以前只有一张"看得见、穿得过"的球形壳
       const ring = [
@@ -1324,12 +1337,17 @@ export class World {
       // 下行楼梯：踏板（视觉）+ 坡道（行走）
       {
         const n = 8, y0 = -0.02, y1 = downY + 0.02, zA = -8.45;
+        const riseB = (y1 - y0) / n;
         for (let i = 0; i < n; i++) {
           const t = (i + 1) / n;
           const y = y0 + (y1 - y0) * t;
           const z = zA + (zB - zA) * (i + 0.5) / n;
           this.box(f, LWM, 0.85, y - 0.05, z, 1.42, 0.09, Math.abs(zB - zA) / n * 1.05,
             { collide: false, sdf: false, color: 0x6d6e67 });
+          // 立板
+          this.box(f, LWM, 0.85, y - 0.05 - riseB * 0.5, zA + (zB - zA) * (i + 1) / n - 0.03,
+            1.40, Math.abs(riseB) + 0.02, 0.05,
+            { collide: false, sdf: false, color: 0x63645e });
         }
         this.ramp(f, 0.85, zA, y0, 0.85, zB, y1, 0.70);
         // 楼梯井两侧的墙（从下一直砌到主室顶，防止侧面看穿）
