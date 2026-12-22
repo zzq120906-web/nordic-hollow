@@ -7,7 +7,7 @@ import { triMaterial, plainMaterial } from './materials.js';
 import { Batch, boxMatrix, mergeGeos, mulberry32, pick } from './utils.js';
 import { makePine, makeBirch, makeDeadTree, makeRockGeo, GrassField, Reeds } from './vegetation.js';
 import { createWaterMaterial } from './sdf.js';
-import { ContainerManager } from './containers.js';
+import { ContainerManager, TYPES } from './containers.js';
 
 /* =====================================================================
    世界构建：北欧荒村 + 破碎建筑 + 古墓 + 植被 + 水面
@@ -463,10 +463,10 @@ export class World {
     // 梯子实体：真人不能从梯子里穿过去
     this.collider(f.wx(-W / 2 + 1.1, 1.4), f.wy(2.05), f.wz(-W / 2 + 1.1, 1.4), 0.18, 1.62, 0.42, f.rot);
 
-    // 内部杂物
-    this.hayBale(f, 3.2, 0.30, -3.0, 0.4, 1.0);
-    this.hayBale(f, 4.4, 0.30, -3.4, 1.2, 1.1);
-    this.hayBale(f, 3.6, 1.35, -3.2, 0.8, 0.9);
+    // 内部杂物：干草捆必须落在地板上（原来 ly=0.30 整堆悬空 0.3 m）
+    this.hayBale(f, 3.2, 0.0, -3.0, 0.4, 1.0);
+    this.hayBale(f, 4.4, 0.0, -3.4, 1.2, 1.1);
+    this.hayBale(f, 2.8, 0.0, -4.9, 0.6, 0.9);
     this.crate(f, 5.6, 0.30, 2.6, 0.75, 0.5);
     this.crate(f, 5.2, 0.90, 2.2, 0.55, 0.6);
     for (let i = 0; i < 5; i++) {
@@ -1418,6 +1418,132 @@ export class World {
     });
   }
 
+  /**
+   * 容器摆位求解：把每个容器从墙里/别的容器里推出来，再按地面重新落地。
+   * 解决三类"摆放异常"：
+   *   1) 半个箱子嵌进墙里（OBB 相交 → 沿最浅轴推出）
+   *   2) 两个箱子叠在一起互相穿模（圆盘分离）
+   *   3) 坡地上悬空 / 半截埋土（按脚印范围重新取最高地面）
+   * 放在桌面上的容器（snap:false）不做竖直调整，只做横向避让。
+   */
+  sanitizeContainerSpots() {
+    const list = this.containerSpots;
+    const cols = this.colliders;
+    const info = (s) => {
+      const t = TYPES[s.type] || { size: [0.8, 0.8, 0.6] };
+      const w = t.size[0], d = t.size[2], h = t.size[1];
+      return { hw: w / 2, hd: d / 2, h, rc: Math.hypot(w, d) * 0.5 };
+    };
+    const moved = [];
+    for (const s of list) { s._ox = s.x; s._oz = s.z; }
+
+    /* 第一步：先找到"脚下的承重面"。室内地板是一块比地形高 0.2~1.5 m 的大板，
+       以前直接用地形高度放箱柜，柜子会陷进地板里（看起来像穿模）。 */
+    const supportY = (s) => {
+      const gy = terrainHeight(s.x, s.z);
+      let best = gy;
+      for (const o of cols) {
+        if (o.hx < 0.30 || o.hz < 0.30) continue;      // 小构件不当地面
+        if (o.maxY < gy - 0.05 || o.maxY > gy + 2.2) continue;
+        const dx = s.x - o.cx, dz = s.z - o.cz;
+        const oc = Math.cos(o.yaw || 0), os = Math.sin(o.yaw || 0);
+        const lx = Math.abs(dx * oc - dz * os), lz = Math.abs(dx * os + dz * oc);
+        if (lx <= o.hx + 0.15 && lz <= o.hz + 0.15) best = Math.max(best, o.maxY);
+      }
+      return best;
+    };
+    for (const s of list) {
+      if (s.snap === false) continue;
+      s.y = supportY(s) + 0.015;
+    }
+
+    for (let iter = 0; iter < 5; iter++) {
+      for (const s of list) {
+        const { hw, hd, h, rc } = info(s);
+        const yaw = s.yaw || 0;
+        const cs = Math.cos(yaw), sn = Math.sin(yaw);
+        let pushX = 0, pushZ = 0;
+        if (s.snap !== false) {
+          for (const o of cols) {
+            if (o.hx < 0.02 || o.hz < 0.02) continue;
+            // 竖直方向不重叠就不算挡路：地板/台阶在脚下、天花板在头顶
+            if (o.maxY <= s.y + 0.16) continue;
+            if (o.minY >= s.y + h * 0.62) continue;
+            // 容器中心转到碰撞体局部坐标
+            const dx = s.x - o.cx, dz = s.z - o.cz;
+            const oc = Math.cos(o.yaw || 0), os = Math.sin(o.yaw || 0);
+            const lx = dx * oc - dz * os;
+            const lz = dx * os + dz * oc;
+            // 用容器的外接圆半径近似，避免"箱角刚擦到墙"就整箱弹开
+            const rad = rc * 0.86;
+            const ox = o.hx + rad - Math.abs(lx);
+            const oz = o.hz + rad - Math.abs(lz);
+            if (ox > 0 && oz > 0) {
+              // 沿最浅的一侧推出
+              if (ox < oz) {
+                const sgn = lx >= 0 ? 1 : -1;
+                pushX += sgn * (ox + 0.03) * oc;
+                pushZ += sgn * (ox + 0.03) * -os;
+              } else {
+                const sgn = lz >= 0 ? 1 : -1;
+                pushX += sgn * (oz + 0.03) * os;
+                pushZ += sgn * (oz + 0.03) * oc;
+              }
+            }
+          }
+        }
+        if (pushX || pushZ) {
+          const len = Math.hypot(pushX, pushZ);
+          const cap = 2.4;
+          const k = len > cap ? cap / len : 1;
+          s.x += pushX * k;
+          s.z += pushZ * k;
+          moved.push(s.id);
+        }
+      }
+      // 容器之间互相分开（同一次迭代里逐步推开，避免抖）
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i], b = list[j];
+          const ra = info(a).rc * 0.92, rb = info(b).rc * 0.92;
+          let dx = b.x - a.x, dz = b.z - a.z;
+          let d = Math.hypot(dx, dz);
+          const need = ra + rb + 0.10;
+          if (d < 1e-4) { dx = 0.01; dz = 0.01; d = 0.014; }
+          if (d < need) {
+            const k = (need - d) / 2;
+            const ux = dx / d, uz = dz / d;
+            if (a.snap !== false) { a.x -= ux * k; a.z -= uz * k; }
+            if (b.snap !== false) { b.x += ux * k; b.z += uz * k; }
+            moved.push(a.id, b.id);
+          }
+        }
+      }
+    }
+    // 落地：坡地上取脚印范围内最高地面，箱子四角都不会悬空也不会埋进土里
+    let adjusted = 0;
+    for (const s of list) {
+      // 位移封顶：最多离原位 1.2 m，避免被推到门口、水里或别的隔间
+      const dx = s.x - s._ox, dz = s.z - s._oz;
+      const dd = Math.hypot(dx, dz);
+      if (dd > 1.2) { s.x = s._ox + dx / dd * 1.2; s.z = s._oz + dz / dd * 1.2; }
+      delete s._ox; delete s._oz;
+      if (s.snap === false) continue;
+      // 位置挪过之后重新落一次地：取脚印范围内最高地面，或踩在室内地板 / 台阶上
+      let h = terrainHeight(s.x, s.z);
+      for (const [dx, dz] of [[0.42, 0], [-0.42, 0], [0, 0.42], [0, -0.42],
+        [0.30, 0.30], [-0.30, 0.30], [0.30, -0.30], [-0.30, -0.30]]) {
+        h = Math.max(h, terrainHeight(s.x + dx, s.z + dz));
+      }
+      h = Math.max(h, supportY(s));
+      const ny = h + 0.015;
+      if (Math.abs(ny - s.y) > 0.004) adjusted++;
+      s.y = ny;
+    }
+    this.containerFix = { moved: new Set(moved).size, adjusted };
+    return this.containerFix;
+  }
+
   /** 山墙（三角部分用递减的横板叠出来，远看不穿） */
   gableWall(f, axis, line, W, RH, base, mat, o = {}) {
     // 三角山墙用递减的横板叠出来：步数越多轮廓越平顺（默认 12 步）
@@ -1947,8 +2073,7 @@ export class World {
     post(27.4, 34.6, 0.9, 2);
     post(31.0, 60.6, -0.5, 2);
     post(45.4, 47.4, 1.6, 1);
-    post(34.2, -33.0, 0.2, 2);
-    post(58.6, 12.8, -1.1, 1);
+    post(32.6, -28.6, 0.2, 2);    post(58.6, 12.8, -1.1, 1);
 
     // 石堆（路缘碎石，压住道路与荒地的过渡）
     const rng = mulberry32(778211);
@@ -1966,7 +2091,7 @@ export class World {
       }
     };
     cairn(29.0, 41.5); cairn(30.6, 55.2); cairn(43.2, 51.6); cairn(35.4, 59.0);
-    cairn(48.2, 45.0); cairn(66.8, 25.0); cairn(35.0, -37.0); cairn(31.2, -48.0);
+    cairn(48.2, 45.0); cairn(66.8, 25.0); cairn(31.5, -40.0); cairn(31.2, -48.0);
 
     // 倒塌的板车（村庄路口）
     {
@@ -2173,6 +2298,7 @@ export class World {
     this.fence(-56, -30, -50, -14, { lean: 0.35 });
 
     // 容器（必须在 SDF 烘焙之前建好，反射里才能看到）
+    this.sanitizeContainerSpots();
     this.containers = new ContainerManager(this.scene, this);
     for (const spot of this.containerSpots) this.containers.add(spot);
     this.containers.load();
