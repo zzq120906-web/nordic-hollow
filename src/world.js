@@ -953,12 +953,13 @@ export class World {
     }
   }
 
-  barrel(x, z, tipped = false) {
+  barrel(x, z, tipped = false, groundY = null) {
     const M = this.mats;
     // 坡地上只看中心点会悬空：取落点周围一圈的最低地面，让桶"坐"进坡里
-    let y = terrainHeight(x, z);
+    // groundY：明确给死落地标高（地堡基坑/室内地板上），不再按自然地形取高
+    let y = groundY != null ? groundY : terrainHeight(x, z);
     for (const [ox, oz] of [[0.28, 0], [-0.28, 0], [0, 0.28], [0, -0.28]]) {
-      y = Math.min(y, terrainHeight(x + ox, z + oz));
+      if (groundY == null) y = Math.min(y, terrainHeight(x + ox, z + oz));
     }
     y -= 0.02;
     const g = new THREE.CylinderGeometry(0.29, 0.29, 0.86, 12, 1, false);
@@ -1252,15 +1253,15 @@ export class World {
     for (let i = 0; i < 4; i++) {
       this.box(f, M.hay, 2.85, 0.16, 13.1 + i * 0.03, 0.62, 0.3, 0.42, { ry: 0.12 * i, sdf: false, color: 0xb9a878 });
     }
-    this.barrel(f.wx(2.75, 8.4), f.wz(2.75, 8.4));
+    this.barrel(f.wx(2.75, 8.4), f.wz(2.75, 8.4), false, fl + 0.02);
     // 基坑里再堆点工事杂物：沙袋、木箱、卷起的油布、废油桶
     for (let i = 0; i < 5; i++) {
       this.box(f, M.hay, -2.9, 0.18 + i * 0.22, 10.4 + i * 0.55, 0.95, 0.22, 0.42,
         { ry: 0.06 * i, sdf: false, color: 0xb3a276 });
     }
-    this.crate(f, -2.6, Math.max(0.02, nat(-2.6, 13.6)) + 0.02, 13.6, 0.85, 0.35);
-    this.barrel(f.wx(-2.4, 8.0), f.wz(-2.4, 8.0));
-    this.box(f, M.rust, 1.9, 0.55, 12.2, 0.9, 1.1, 0.09, { ry: 0.5, collide: false, sdf: false });
+    this.crate(f, -2.6, 0.02, 13.6, 0.85, 0.35);
+    this.barrel(f.wx(-2.4, 8.0), f.wz(-2.4, 8.0), false, fl + 0.02);
+    this.box(f, M.rust, 1.9, 0.06, 12.2, 0.9, 0.09, 1.1, { ry: 0.5, collide: false, sdf: false });
 
     // ---------- 主室再加陈设（原先只有几个箱子，太空）----------
     // 靠后墙的工具台 + 台钳 + 挂板
@@ -1806,12 +1807,12 @@ export class World {
       const gy = terrainHeight(px, pz);
       const f = new Frame(px, gy, pz, rot);
       this.footprints.push({ x: px, z: pz, r: 6.0 });
-      this.box(f, M.stone, 0, -1.2, 0, W + 0.4, 2.6, D + 0.4, { sdfColor: 0x5a5750 });
+      this.box(f, M.stone, 0, -1.15, 0, W + 0.4, 2.9, D + 0.4, { sdfColor: 0x5a5750 });
       this.box(f, M.floor, 0, 0.20, 0, W - 0.1, 0.06, D - 0.1, { collide: false, sdf: false });
-      this.plankWall(f, { axis: 'x', line: -D / 2, from: -W / 2, to: W / 2, height: H, thick: 0.09, mat: M.grey, base: 0.20, breakage: 0.14, tint: 0.60, flatTop: true, openings: [{ u: -1.6, v: 1.25, w: 1.9, h: 1.9 }] });
-      this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: H * 0.9, thick: 0.09, mat: M.grey, base: 0.20, breakage: 0.14, tint: 0.58, flatTop: true });
-      this.plankWall(f, { axis: 'z', line: W / 2, from: -D / 2, to: D / 2, height: H, thick: 0.09, mat: M.grey, base: 0.20, breakage: 0.12, tint: 0.56, flatTop: true });
-      this.plankWall(f, { axis: 'x', line: D / 2, from: -W / 2, to: W / 2, height: H * 0.75, thick: 0.09, mat: M.grey, base: 0.20, breakage: 0.16, tint: 0.58, flatTop: true });
+      this.plankWall(f, { axis: 'x', line: -D / 2, from: -W / 2, to: W / 2, height: H, thick: 0.09, mat: M.grey, base: 0.05, breakage: 0.14, tint: 0.82, flatTop: true, openings: [{ u: -1.6, v: 1.25, w: 1.9, h: 1.9 }] });
+      this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: H * 0.9, thick: 0.09, mat: M.grey, base: 0.05, breakage: 0.14, tint: 0.78, flatTop: true });
+      this.plankWall(f, { axis: 'z', line: W / 2, from: -D / 2, to: D / 2, height: H, thick: 0.09, mat: M.grey, base: 0.05, breakage: 0.12, tint: 0.84, flatTop: true });
+      this.plankWall(f, { axis: 'x', line: D / 2, from: -W / 2, to: W / 2, height: H * 0.75, thick: 0.09, mat: M.grey, base: 0.05, breakage: 0.16, tint: 0.78, flatTop: true });
       // 单坡屋顶：从 -z 的高处向 +z 落下（另一半已经塌掉，所以不做对称山墙）
       const slope = Math.atan2(1.15, D);
       this.box(f, M.roofRust, 0, H + 0.62, 0, W + 0.55, 0.10, Math.hypot(D, 1.15) + 0.3, {
