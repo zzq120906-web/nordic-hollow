@@ -179,6 +179,12 @@ export class World {
     this.colliders.push({ cx, cz, yaw, hx, hz, minY: cy - hy, maxY: cy + hy, step: true });
   }
 
+  /** 室内地板的承重面：只给碰撞，不重复生成网格。
+     否则陈设容器按外部自然地形落地，会陷进高出地形的室内地板里。 */
+  floorSlab(f, W, D, topY, yaw = f.rot) {
+    this.collider(f.wx(0, 0), f.wy(topY), f.wz(0, 0), W / 2, 0.06, D / 2, yaw);
+  }
+
   /**
    * 连续坡道：局部坐标 (lx0,lz0,y0) → (lx1,lz1,y1)，横向半宽 hw。
    * 楼梯用坡道替代"一串 24cm 台阶"：人是平滑爬上去的，不会被台阶边缘卡住，
@@ -351,6 +357,7 @@ export class World {
     this.footing(f, W / 2 + 0.35, D / 2 + 0.35, { h: 0.55 });
     // 地板
     this.vis(f, M.floor, 0, 0.42, 0, W - 0.2, 0.10, D - 0.2);
+    this.floorSlab(f, W - 0.2, D - 0.2, 0.47);
 
     // 四面墙
     const doorOpening = { u: 0, v: 1.55, w: 3.1, h: 3.0 };
@@ -490,6 +497,7 @@ export class World {
     this.box(f, M.plinth, 0, -1.00, 0, W + 0.6, 2.5, D + 0.6, { sdfColor: 0x605c54 });
     this.footing(f, W / 2 + 0.30, D / 2 + 0.30, { h: 0.5 });
     this.vis(f, M.floor, 0, 0.40, 0, W - 0.5, 0.12, D - 0.5);
+    this.floorSlab(f, W - 0.5, D - 0.5, 0.46);
 
     const door = { u: -1.2, v: 1.30, w: 1.15, h: 2.35 };
     const winsFront = [
@@ -712,6 +720,7 @@ export class World {
     this.footprints.push({ x: px, z: pz, r: 4.5 });
     // 石基：向下埋 3 m，坡地上任何一侧都不会露出悬空的底边
     this.box(f, M.stone, 0, -1.26, 0, W + 0.3, 3.0, D + 0.3, { sdfColor: 0x5a5750 });
+    this.floorSlab(f, W - 0.3, D - 0.3, 0.24);
     this.footing(f, W / 2 + 0.15, D / 2 + 0.15, { h: 0.42, out: 0.3 });
     this.plankWall(f, { axis: 'x', line: -D / 2, from: -W / 2, to: W / 2, height: H, thick: 0.07, mat: M.grey, base: 0.25, breakage: 0.22 });
     this.plankWall(f, { axis: 'z', line: -W / 2, from: -D / 2, to: D / 2, height: H, thick: 0.07, mat: M.grey, base: 0.25, breakage: 0.25 });
