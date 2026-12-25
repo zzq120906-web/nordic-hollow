@@ -1,5 +1,0 @@
-loaded true 6.3s
-before {"show":"show","touch":"touch ready","usingTouch":true}
-after {"startClass":"","display":"none","body":"touch ready playing","hud":"1","fps":11.539349180706202,"pos":["-4.0","1.0","1.0"]}
-move ["-4.0","1.0","1.0"] -> ["-4.4","1.0","0.6"]
-errors none

@@ -1,3 +1,0 @@
-shot r1
-shot r2
-shot b4

@@ -1,5 +1,0 @@
-SETTINGS {"show":true,"disp":"block"} {"tag":"浓雾"}
-PERSIST SEARCHED -> SEARCHED
-LS1 {"v":1,"c":{"A-village-crate-1":{"t":"crate","z":"A-village","g":[2,2],"s":"UNSEARCHED","o":"CLOSED","pr":0,"p":[{"o":0,
-LS2 {"v":1,"c":{"A-village-crate-1":{"t":"crate","z":"A-village","g":[2,2],"s":"UNSEARCHED","o":"CLOSED","pr":0,"p":[{"o":0,
-ERRS none

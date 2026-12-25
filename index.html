@@ -1,264 +1,87 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<title>NORDIC RUINS · 北欧废墟 — 光线追踪摸金地图</title>
-<meta name="description" content="北欧乡村废墟 · 实时体素光线追踪反射 · 第一人称摸金地图" />
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230d1114'/%3E%3Ctext x='16' y='22' font-family='Helvetica,Arial' font-size='14' font-weight='bold' fill='%23cfe3f0' text-anchor='middle'%3ENR%3C/text%3E%3C/svg%3E" />
-<meta name="theme-color" content="#0b0d10" />
-<link rel="stylesheet" href="./styles.css?v=0380c2a7" />
-</head>
-<body>
-<canvas id="gl"></canvas>
-<pre id="diag" style="position:fixed;left:-9999px;top:0"></pre>
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#111313"><title>收容记录 · E.G.O.管理系统</title>
+<style>
+:root{--bg:#101313;--panel:#191f1f;--panel2:#202828;--line:#394443;--muted:#9aa8a3;--text:#e8eee9;--gold:#d7b66a;--red:#bd6262;--green:#85b89b;--blue:#8eabc8;--purple:#b39bd0}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#293432 0,#101313 58%);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh}button{font:inherit;color:inherit;cursor:pointer}#app{max-width:1200px;margin:auto;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:8px 2px 16px;margin-bottom:16px}.brand{letter-spacing:.16em;font-size:13px;color:var(--gold)}.sub{font-size:11px;color:var(--muted);letter-spacing:.12em;margin-top:5px}.resources{display:flex;gap:8px;flex-wrap:wrap}.resource{border:1px solid var(--line);background:#151b1b;padding:7px 10px;border-radius:5px;font-size:12px}.resource b{color:var(--gold);margin-left:5px}.tabs{display:flex;gap:6px;overflow:auto;padding-bottom:12px}.tab,.btn{border:1px solid var(--line);background:#1a2221;border-radius:5px;padding:10px 13px;white-space:nowrap}.tab.active,.btn.primary{background:#574a2b;border-color:#a78a4c;color:#fff0c8}.tab:disabled,.btn:disabled{opacity:.4;cursor:not-allowed}.screen{display:none}.screen.active{display:block}.panel{background:linear-gradient(145deg,#1d2524,#171d1d);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:12px;box-shadow:0 12px 30px #0002}.panel h2,.panel h3{margin:0 0 12px;font-weight:600}.eyebrow{font-size:10px;letter-spacing:.18em;color:var(--gold);margin-bottom:7px}.muted{color:var(--muted)}.small{font-size:12px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.choice{min-height:160px;text-align:left;background:#151b1b;border:1px solid #46514e;border-radius:7px;padding:14px;display:flex;flex-direction:column;justify-content:space-between}.choice:hover{border-color:var(--gold)}.sigil{font-size:36px;color:#89948d;opacity:.8}.choice strong{display:block;margin:6px 0}.choice .hint{font-size:11px;color:var(--muted)}.statrow{display:flex;gap:12px;flex-wrap:wrap}.bar{height:8px;background:#303a38;border-radius:20px;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:var(--green)}.bar.red i{background:var(--red)}.bar.blue i{background:var(--blue)}.battlegrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.entity{min-height:170px;display:flex;flex-direction:column;justify-content:space-between}.entity .portrait{font-size:52px;text-align:center;padding:8px;color:#d0c39f}.hand{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.card{background:linear-gradient(160deg,#26302e,#161d1c);border:1px solid #59635b;border-radius:7px;padding:11px;min-height:150px;display:flex;flex-direction:column;text-align:left}.card:disabled{opacity:.42}.card .cost{color:var(--gold);font-size:12px}.card strong{margin:7px 0;font-size:14px}.card p{font-size:11px;color:#bac5be;margin:0 0 10px;line-height:1.5}.card small{margin-top:auto;color:var(--blue)}.actionbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.log{height:118px;overflow:auto;background:#0e1312;border:1px solid #303b38;border-radius:5px;padding:10px;font-size:12px;line-height:1.7;color:#bdc8c1}.log div{border-bottom:1px solid #202927;padding:2px 0}.modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:18px;z-index:10}.modal.show{display:flex}.modalbox{width:min(520px,100%);background:#1b2422;border:1px solid #6b715f;border-radius:8px;padding:20px;max-height:85vh;overflow:auto}.answers{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.answer{background:#222d2a;border:1px solid #48534e;padding:12px;border-radius:5px;text-align:left}.answer.correct{border-color:var(--green)}.answer.wrong{border-color:var(--red)}.list{display:grid;gap:8px}.item{padding:12px;background:#151c1b;border:1px solid #35403d;border-radius:5px}.itemhead{display:flex;justify-content:space-between;gap:8px}.tag{font-size:10px;padding:3px 6px;border:1px solid #59665f;border-radius:3px;color:var(--gold)}.progress{height:5px;background:#303a38;border-radius:10px;margin-top:8px}.progress i{display:block;height:100%;background:var(--gold)}.footer{color:#697771;text-align:center;font-size:10px;padding:18px}.notice{padding:10px;border-left:3px solid var(--gold);background:#29291f;color:#ddd0a8;font-size:12px;line-height:1.6;margin:10px 0}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{font-size:12px}.btn.danger{border-color:#855454;color:#e4a2a2}.empty{text-align:center;padding:34px 12px;color:var(--muted)}@media(max-width:720px){#app{padding:10px}.top{align-items:flex-start;gap:10px;flex-direction:column}.grid{grid-template-columns:1fr}.choice{min-height:115px}.battlegrid{grid-template-columns:1fr 1fr}.hand{grid-template-columns:repeat(2,minmax(0,1fr))}.card{min-height:138px}.resources{gap:5px}.resource{font-size:11px;padding:6px 8px}.two{grid-template-columns:1fr}} 
+</style></head><body><div id="app">
+<header class="top"><div><div class="brand">LOBOTOMY-STYLE STUDY ARCHIVE</div><div class="sub">收容记录 / E.G.O.管理系统　·　个人实验终端</div></div><div class="resources"><div class="resource">PE <b id="pe">0</b></div><div class="resource">研究点 <b id="rp">0</b></div><div class="resource">已发现 <b id="found">0</b></div></div></header>
+<nav class="tabs" id="tabs"><button class="tab active" data-tab="home">总控台</button><button class="tab" data-tab="battle">异想体对局</button><button class="tab" data-tab="archive">异想体档案</button><button class="tab" data-tab="deck">卡组管理</button><button class="tab" data-tab="gear">装备管理</button><button class="tab" data-tab="extract">E.G.O.提取</button><button class="tab" data-tab="study">学习中心</button></nav>
+<main>
+<section class="screen active" id="home"><div class="panel"><div class="eyebrow">CENTRAL CONTROL</div><h2>管理主管，欢迎回来。</h2><p class="muted small">这里是纯菜单式管理终端。选择异想体进行遭遇、研究档案、调整卡组与装备。没有设施自由探索，也没有员工工作系统。</p><div class="statrow" id="homeStats"></div></div><div class="grid"><button class="choice" onclick="newDraw()"><span class="sigil">▧</span><div><strong>随机抽取异想体</strong><span class="hint">每次出现3个未知目标，选择1个进行遭遇。</span></div></button><button class="choice" onclick="go('archive')"><span class="sigil">▤</span><div><strong>异想体档案</strong><span class="hint">查看已发现对象与逐步解锁的研究资料。</span></div></button><button class="choice" onclick="go('deck')"><span class="sigil">▦</span><div><strong>卡组构筑</strong><span class="hint">从收藏中选择最多15张卡牌。</span></div></button><button class="choice" onclick="go('gear')"><span class="sigil">◇</span><div><strong>装备管理</strong><span class="hint">配置武器、防具与饰品。死亡会掉落已装备E.G.O.</span></div></button><button class="choice" onclick="go('extract')"><span class="sigil">⟁</span><div><strong>E.G.O.提取</strong><span class="hint">完成研究后，消耗PE提取对应装备。</span></div></button><button class="choice" onclick="go('study')"><span class="sigil">文</span><div><strong>英语学习中心</strong><span class="hint">小学至九年级知识路线与掌握测试。</span></div></button></div><div class="notice">系统规则：玩家先行动；每回合抽2张牌；初始手牌4张；手牌上限6张；牌库循环供牌。每回合最多使用的卡牌数量由卡牌自身规定。</div></section>
+<section class="screen" id="battle"><div id="battleContent"><div class="empty">当前没有进行中的对局。<br><button class="btn primary" onclick="newDraw()">开始随机遭遇</button></div></div></section>
+<section class="screen" id="archive"><div class="panel"><div class="eyebrow">ABNORMALITY DATABASE</div><h2>异想体档案</h2><p class="muted small">未遭遇的异想体不显示身份。研究进度永久保存；档案内容随研究点数解锁。</p></div><div class="list" id="archiveList"></div></section>
+<section class="screen" id="deck"><div class="panel"><div class="eyebrow">COMBAT DECK</div><h2>卡组管理 <span class="tag" id="deckCount">0/15</span></h2><p class="muted small">卡组上限15张。新卡不会自动加入卡组。点击卡牌切换携带状态。</p><div class="actionbar"><button class="btn" onclick="resetDeck()">恢复初始卡组</button><button class="btn primary" onclick="save()">保存卡组</button></div></div><div class="list" id="deckList"></div></section>
+<section class="screen" id="gear"><div class="panel"><div class="eyebrow">E.G.O. LOADOUT</div><h2>装备管理</h2><p class="muted small">防具只提供伤害减免与特殊效果，不增加HP/SP基础值。未装备物品放在仓库中；死亡只掉落已装备的非初始E.G.O.。</p></div><div id="gearContent"></div></section>
+<section class="screen" id="extract"><div class="panel"><div class="eyebrow">E.G.O. SYNTHESIS</div><h2>E.G.O.提取</h2><p class="muted small">研究达到完整阶段后解锁提取权限，消耗已积累PE。提取不会通过普通材料制作。</p></div><div class="list" id="extractList"></div></section>
+<section class="screen" id="study"><div class="panel"><div class="eyebrow">ENGLISH TRAINING</div><h2>学习中心</h2><p class="muted small">小学、七年级、八年级、九年级；单词、短语、语法、听力、阅读、写作。学习进度通过练习确认，不以点击章节直接判定掌握。</p></div><div class="two" id="studyGrid"></div><div class="panel" id="studyPractice"><div class="empty">选择一个知识模块开始练习。</div></div></section>
+</main><div class="footer">ARCHIVE BUILD 0.1 · 本地自动保存 · 当前版本为可玩基础框架，题库与异想体内容将持续扩充</div></div>
+<div class="modal" id="modal"><div class="modalbox" id="modalBox"></div></div>
 <script>
-  // 运行诊断（供自动化测试读取）
-  window.__diag = [];
-  (function(){
-    const put = (m) => {
-      window.__diag.push(String(m));
-      const d = document.getElementById('diag');
-      if (d) d.textContent = window.__diag.slice(-40).join('\n');
-    };
-    window.__diagPut = put;
-    window.addEventListener('error', (e) => put('ERR ' + (e.message || e.error) + ' @' + (e.filename||'').split('/').pop() + ':' + e.lineno));
-    window.addEventListener('unhandledrejection', (e) => put('REJ ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
-    const ce = console.error.bind(console);
-    console.error = (...a) => { put('CONSOLE ' + a.map(x => (x && x.message) || x).join(' ')); ce(...a); };
-    const cw = console.warn.bind(console);
-    console.warn = (...a) => { put('WARN ' + a.map(x => (x && x.message) || x).join(' ')); cw(...a); };
-  })();
-</script>
-
-<!-- ========== 加载 ========== -->
-<div id="loading">
-  <div class="load-inner">
-    <div class="logo-mark">NR</div>
-    <h1>NORDIC RUINS</h1>
-    <div class="sub">北欧废墟 · 摸金地图</div>
-    <div class="bar-wrap"><div id="bar"></div></div>
-    <div id="load-text">正在初始化…</div>
-    <div class="load-meta"><span id="load-time">0.0s</span><span id="load-hint">首次进入需要生成地形与材质</span></div>
-    <button id="btn-low" class="load-low" hidden>太慢？用低画质进入</button>
-    <div class="load-foot">
-      实时体素光线追踪反射 · 程序化 PBR 材质 · 全动态天气
-    </div>
-  </div>
-</div>
-
-<!-- ========== 进入 ========== -->
-<div id="start">
-  <div class="start-inner">
-    <h2 id="start-title">点击进入</h2>
-    <p class="hint desk-only">鼠标环视 · WASD 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃/翻越</p>
-    <p class="hint desk-only dim">P 暂停/继续 · Tab 设置 · M 纸质地图 · R 重开 · Esc 释放鼠标后按住左键拖动环视</p>
-    <p class="hint touch-only">左摇杆移动 · 右侧滑动环视 · 按住「跑」加速</p>
-    <p class="hint touch-only dim">蹲 / 趴 / 跳 在右下角 · 点齿轮可调画质</p>
-    <p class="hint dim" id="start-hint" hidden></p>
-  </div>
-</div>
-<div id="drag-hint" hidden>指针锁定被拒绝 · 按住鼠标左键拖动即可环视</div>
-
-<!-- ========== HUD ========== -->
-<div id="hud">
-  <div class="crosshair"><span></span></div>
-
-  <div class="hud-top-left">
-    <div class="brand">NORDIC RUINS</div>
-    <div class="zone-line">
-      <span class="zone-dot"></span>
-      <span id="zone-name">村舍区</span>
-    </div>
-    <div class="tags">
-      <span id="weather-tag">阴天</span>
-      <span id="quality-tag">中</span>
-      <span class="dim">RT 反射 ON</span>
-    </div>
-    <!-- 纸质地图：卷起 → 铺开（放在标题下方，避免压住标题） -->
-    <div id="mapbox" class="rolled">
-      <div class="map-paper">
-        <canvas id="mapcv" width="230" height="230"></canvas>
-      </div>
-      <div class="map-foot"><span>北欧废墟 · 区域图</span><span class="map-key">M 收起</span></div>
-      <div class="map-legend">
-        <span><i class="lg-bld"></i>建筑</span>
-        <span><i class="lg-water"></i>水域</span>
-        <span><i class="lg-loot"></i>已搜</span>
-        <span><i class="lg-me"></i>你</span>
-      </div>
-    </div>
-  </div>
-
-  <div id="stats">
-    <div class="row"><b id="fps">0</b><i>FPS</i></div>
-    <div class="row small"><span id="speed">0</span><i>km/h</i></div>
-    <div class="row small"><span id="pos">0, 0</span><i>坐标</i></div>
-  </div>
-
-  <div class="hud-bottom">
-    <div class="stance-wrap">
-      <div class="stamina"><div id="stamina-fill"></div></div>
-      <div class="stance-line">
-        <span class="lbl">姿态</span><span id="stance">站立</span>
-        <span class="lbl">体力</span><span id="stamina-num">100</span>
-      </div>
-    </div>
-    <div class="keys-hint">WASD 移动 · Shift 奔跑 · Q/E 探头 · C 蹲 · Z 趴 · Space 跳 · F 交互 · M 地图 · P 暂停 · Tab 设置</div>
-  </div>
-  <div id="interact" hidden>
-    <span class="ik">F</span><span id="interact-text">搜索</span>
-  </div>
-  <div id="interact-bar" hidden><i></i></div>
-  <!-- 容器页面：F 交互进入。只有容器本身（格子）+ 放大镜动作，不给任何数字与文字状态 -->
-  <div id="loot" hidden>
-    <div class="loot-panel">
-      <div class="loot-head">
-        <div class="loot-title">
-          <span id="loot-name">容器</span>
-        </div>
-        <button id="loot-x" title="关闭 (X)">×</button>
-      </div>
-      <div class="loot-body">
-        <div class="loot-gridwrap">
-          <div id="loot-grid"></div>
-          <div id="loot-mag"><div class="mag-lens"></div><div class="mag-handle"></div></div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div id="perf-note"></div>
-</div>
-
-<!-- ========== 设置 ========== -->
-<button id="btn-settings" title="设置 (Tab)">⚙</button>
-<div id="settings">
-  <div class="s-head">
-    <span>设置</span>
-    <button id="btn-close-settings">×</button>
-  </div>
-  <div class="s-group">
-    <label>渲染方式</label>
-    <p class="s-note">已改为「只渲染看得见的地方」：植被按视线方向扇形生成，视野外的草不再生成；
-      远景靠雾与视锥剔除压掉，不再用一刀切的渲染距离。</p>
-    <label class="s-check"><input type="checkbox" id="chk-frustum" checked /> 视野精细渲染（视锥剔除）</label>
-  </div>
-  <div class="s-group">
-    <label>画质档位</label>
-    <div class="btns btns-3">
-      <button data-tier="low">低</button>
-      <button data-tier="medium">中</button>
-      <button data-tier="high">高</button>
-    </div>
-    <p class="s-note">切换档位会重建植被与光追体素，页面将重新加载。</p>
-  </div>
-  <div class="s-group">
-    <label>声音</label>
-    <div class="s-range">
-      <input type="range" id="vol" min="0" max="100" step="1" value="75" />
-      <span id="vol-val">75%</span>
-    </div>
-    <label class="s-check"><input type="checkbox" id="chk-audio" checked /> 开启声音</label>
-    <p class="s-note">风声、雨声、脚步与容器开合全部由代码实时合成，不加载任何音频文件。</p>
-  </div>
-  <div class="s-group touch-only">
-    <label>显示</label>
-    <div class="btns"><button id="btn-fullscreen">全屏</button></div>
-    <p class="s-note">手机上全屏后可避免浏览器地址栏遮挡视野。</p>
-  </div>
-  <div class="s-group">
-    <label>操作</label>
-    <p class="s-note">WASD / 方向键 移动 · Shift 奔跑 · C 蹲下 · Z 趴下 · Space 跳跃与翻越<br />
-      Q 左探头 · E 右探头 · G 循环画质 · M 纸质地图 · F 搜容器 · X 关容器页<br />
-      P 暂停 / 继续 · R 回到出生点 · Tab 本设置 · Esc 释放鼠标（按住左键拖动环视）</p>
-  </div>
-</div>
-
-<!-- ========== 移动端 ========== -->
-<div id="mobile">
-  <div id="joy"><div id="joy-knob"></div></div>
-  <div class="m-buttons">
-    <button id="btn-run">跑</button>
-    <button id="btn-crouch">蹲</button>
-    <button id="btn-prone">趴</button>
-    <button id="btn-jump">跳</button>
-  </div>
-</div>
-
-<script>
-  // 先带进度地下载渲染包，避免首屏长时间无反馈；加载失败/超时可重试
-  (function () {
-    var el = document.getElementById('load-text');
-    var bar = document.getElementById('bar');
-    var low = document.getElementById('btn-low');
-    var APP = './src/app.min.js?v=6d4cb8a9';
-    var TOTAL_FALLBACK = 655316;
-    var show = function (txt, pct) {
-      if (el) el.textContent = txt;
-      if (bar && pct != null) bar.style.width = (pct * 100).toFixed(1) + '%';
-    };
-    window.__appBusted = function (msg) {
-      show(msg || '资源加载失败', 0);
-      if (low) {
-        low.hidden = false;
-        low.textContent = '重新加载';
-        low.onclick = function (e) {
-          e.stopPropagation();
-          location.replace(location.pathname + '?fresh=' + Date.now());
-        };
-      }
-    };
-    window.__appLoaded = true;
-    show('下载渲染包…', 0.01);
-    var t0 = Date.now();
-    window.__engineT0 = t0;
-    fetch(APP, { cache: 'force-cache' }).then(function (res) {
-      if (!res.ok || !res.body) { show('初始化…', 0.02); return; }
-      var total = Number(res.headers.get('content-length')) || TOTAL_FALLBACK;
-      window.__dlStart = Date.now();
-      var reader = res.body.getReader();
-      var got = 0;
-      var pump = function () {
-        return reader.read().then(function (r) {
-          if (r.done) { show('渲染包就绪，开始生成场景…', 0.045); return; }
-          got += r.value.length;
-          var mb = function (v) { return (v / 1048576).toFixed(2); };
-          show('下载渲染包 ' + mb(got) + ' / ' + mb(total) + ' MB', 0.02 + 0.025 * Math.min(1, got / total));
-          return pump();
-        });
-      };
-      return pump();
-    }).catch(function () { show('初始化…', 0.02); });
-    // 看门狗：真正卡死（主包没起来）才给出口；下载慢时不误报
-    setTimeout(function () {
-      var done = document.getElementById('loading');
-      if (!done || done.classList.contains('done')) return;
-      if (window.__game || window.__booted) return;
-      window.__appBusted('引擎仍在下载（当前网络较慢）· 已等待 100 秒，可点此重试');
-    }, 100000);
-    // 卡进度看门狗：进度条 40 秒没有前进（不是慢，是卡住）也给出口
-    var lastP = -1, lastT = Date.now();
-    setInterval(function () {
-      var ld = document.getElementById('loading');
-      if (!ld || ld.classList.contains('done')) return;
-      var v = window.__progVal;
-      if (v !== lastP) { lastP = v; lastT = Date.now(); return; }
-      if (Date.now() - lastT > 40000 && low) {
-        low.hidden = false;
-        low.textContent = '加载似乎卡住了 · 用低画质重进';
-        low.onclick = function (e) {
-          e.stopPropagation();
-          location.replace(location.pathname + '?tier=low&fresh=' + Date.now());
-        };
-        show('进度停滞中：可点下方按钮换低画质重进', window.__progVal || 0.02);
-      }
-    }, 3000);
-  })();
-</script>
-<script type="module" src="./src/app.min.js?v=6d4cb8a9"
-        onerror="window.__appBusted && window.__appBusted('渲染包加载失败 · 请检查网络后重试')"></script>
-</body>
-</html>
-
-
-
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const enemies=[
+{id:'one',name:'孤独的鸟',risk:'ZAYIN',icon:'◉',hp:38,atk:6,pe:12,res:{RED:1,WHITE:1,BLACK:1,PALE:1},desc:'一只渴望被注视的小鸟。它会在受到连续攻击后变得焦躁。',mechanic:'连续受到攻击时，下次攻击额外造成精神伤害。',attack:'振翅啄击',ego:'孤独鸟之喙',cost:8},
+{id:'mirror',name:'镜中来客',risk:'TETH',icon:'▧',hp:52,atk:7,pe:16,res:{RED:1,WHITE:.8,BLACK:1.2,PALE:1},desc:'镜面深处存在另一个模糊的人影。它会模仿你上一回合的行动。',mechanic:'玩家连续使用同类卡牌时，镜像反击增强。',attack:'镜面碎裂',ego:'镜面外套',cost:11},
+{id:'clock',name:'停摆的钟',risk:'TETH',icon:'◷',hp:46,atk:5,pe:18,res:{RED:.8,WHITE:1,BLACK:1,PALE:1.2},desc:'指针停在无法辨认的刻度。它会周期性压缩行动窗口。',mechanic:'每第三回合额外行动一次。',attack:'迟滞回响',ego:'停摆指针',cost:12},
+{id:'orchid',name:'无声花园',risk:'HE',icon:'✿',hp:68,atk:8,pe:22,res:{RED:1,WHITE:.7,BLACK:1.1,PALE:1},desc:'花朵在无风的空间里轻轻摇曳，花蕊深处传来细微的低语。',mechanic:'偶数回合释放精神侵蚀。',attack:'花粉扩散',ego:'静默花冠',cost:15},
+{id:'hound',name:'纸面猎犬',risk:'HE',icon:'⌁',hp:72,atk:9,pe:24,res:{RED:.7,WHITE:1,BLACK:1,PALE:1.3},desc:'由层层纸页折叠而成的猎犬，撕裂时会发出翻页声。',mechanic:'若玩家本回合没有造成伤害，它会连续攻击。',attack:'纸刃撕咬',ego:'折页短刃',cost:16},
+{id:'abyss',name:'深井之眼',risk:'WAW',icon:'◉',hp:105,atk:11,pe:34,res:{RED:1.1,WHITE:1,BLACK:.6,PALE:1},desc:'井底的眼睛始终朝向观察者。凝视越久，精神压力越强。',mechanic:'每回合造成额外SP损伤；低SP时伤害提高。',attack:'深渊凝视',ego:'井底之瞳',cost:23}
+];
+const questions=[
+{q:'“abandon” 的意思是？',a:['放弃；抛弃','获得；赢得','保护；防止','解释；说明'],ok:0,type:'单词',level:1},
+{q:'Choose the correct form: She ___ to school every day.',a:['go','goes','going','gone'],ok:1,type:'语法',level:1},
+{q:'“对……感兴趣”对应哪一个短语？',a:['be good at','be interested in','be afraid of','look forward to'],ok:1,type:'短语',level:1},
+{q:'“我昨天买了一本书。”正确翻译是？',a:['I buy a book yesterday.','I bought a book yesterday.','I buying a book yesterday.','I have buy a book yesterday.'],ok:1,type:'翻译',level:2},
+{q:'Choose the opposite of “careful”.',a:['useful','careless','helpful','hopeful'],ok:1,type:'单词',level:2},
+{q:'If it ___ tomorrow, we will stay at home.',a:['rain','rains','rained','raining'],ok:1,type:'语法',level:2},
+{q:'“虽然……但是……”最恰当的连接方式是？',a:['because','although','unless','so that'],ok:1,type:'语法',level:3},
+{q:'“被动语态”的基本结构是？',a:['主语+be+过去分词','主语+have+原形','主语+do+现在分词','主语+will+过去分词'],ok:0,type:'语法',level:3}
+];
+const baseCards=[
+{id:'strike',name:'基础打击',type:'攻击',cost:1,damage:9,limit:2,desc:'造成9点RED伤害。',question:'单词',starter:true},
+{id:'focus',name:'集中精神',type:'恢复',cost:1,sp:8,limit:1,desc:'恢复8点SP。',question:'语法',starter:true},
+{id:'guard',name:'防御姿态',type:'防御',cost:1,block:8,limit:2,desc:'本回合减免8点伤害。',question:'短语',starter:true},
+{id:'study',name:'快速回忆',type:'研究',cost:0,research:2,limit:1,desc:'答对后获得2研究点。',question:'翻译',starter:true},
+{id:'heavy',name:'重击',type:'攻击',cost:2,damage:18,limit:1,desc:'造成18点RED伤害。',question:'单词',starter:false},
+{id:'pierce',name:'精准刺击',type:'攻击',cost:1,damage:7,pe:2,limit:2,desc:'造成7点PALE伤害，并额外提取2 PE。',question:'语法',starter:false},
+{id:'resolve',name:'稳定呼吸',type:'恢复',cost:1,hp:5,limit:1,desc:'恢复5点HP。',question:'短语',starter:false},
+{id:'insight',name:'观察弱点',type:'研究',cost:1,research:4,limit:1,desc:'获得4研究点，并削弱异想体下次攻击。',question:'阅读',starter:false},
+{id:'overload',name:'过载思考',type:'攻击',cost:0,damage:5,spCost:4,limit:1,desc:'消耗4点SP，造成5点BLACK伤害。',question:'翻译',starter:false},
+{id:'echo',name:'记忆回声',type:'特殊',cost:1,draw:1,energy:1,limit:1,desc:'抽取1张卡并恢复1点能量。',question:'单词',starter:false},
+{id:'calm',name:'心智锚定',type:'恢复',cost:2,sp:15,limit:1,desc:'恢复15点SP。',question:'语法',starter:false},
+{id:'expose',name:'暴露弱点',type:'特殊',cost:1,damage:4,pe:3,limit:1,desc:'造成4点伤害，提取3 PE。',question:'阅读',starter:false}
+];
+let state={pe:0,rp:0,found:[],research:{},inventory:[],equipped:{weapon:'starter_baton',armor:'starter_suit',charm:null},hp:50,maxHp:50,sp:40,maxSp:40,energy:3,maxEnergy:5,deck:['strike','strike','focus','guard','study'],owned:['strike','focus','guard','study','heavy','pierce','resolve','insight','overload','echo','calm','expose'],learn:{},fight:null,unlocked:[]};
+const defaultState=JSON.parse(JSON.stringify(state));const save=()=>{localStorage.setItem('archive-save-v1',JSON.stringify(state));renderTop()};try{const x=JSON.parse(localStorage.getItem('archive-save-v1'));if(x)state={...state,...x}}catch(e){}
+function renderTop(){$('#pe').textContent=state.pe;$('#rp').textContent=state.rp;$('#found').textContent=state.found.length;$('#homeStats').innerHTML='<div class="resource">HP <b>'+state.hp+'/'+state.maxHp+'</b></div><div class="resource">SP <b>'+state.sp+'/'+state.maxSp+'</b></div><div class="resource">卡组 <b>'+state.deck.length+'/15</b></div><div class="resource">装备 <b>'+Object.values(state.equipped).filter(Boolean).length+'/3</b></div>'}
+function go(id){$$('.screen').forEach(x=>x.classList.toggle('active',x.id===id));$$('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='archive')renderArchive();if(id==='deck')renderDeck();if(id==='gear')renderGear();if(id==='extract')renderExtract();if(id==='study')renderStudy();if(id==='battle')renderBattle();renderTop()}
+$$('.tab').forEach(b=>b.onclick=()=>go(b.dataset.tab));
+function modal(html){$('#modalBox').innerHTML=html;$('#modal').classList.add('show')}function closeModal(){$('#modal').classList.remove('show')}
+function newDraw(){if(state.fight){go('battle');return}let pool=enemies.filter(e=>!state.unlocked.includes(e.id)||state.found.includes(e.id));if(!pool.length)pool=enemies;let picks=[];while(picks.length<3){let e=pool[Math.floor(Math.random()*pool.length)];if(!picks.some(x=>x.id===e.id))picks.push(e)}modal('<div class="eyebrow">UNKNOWN CONTAINMENT SIGNALS</div><h2>检测到三个未知目标</h2><p class="muted small">身份、危险等级、HP、抗性与能力均被隐藏。选择后才会揭示目标身份。</p><div class="grid">'+picks.map((e,i)=>'<button class="choice" onclick="chooseEnemy(\''+e.id+'\')"><span class="sigil">▧</span><div><strong>未知目标 '+String.fromCharCode(65+i)+'</strong><span class="hint">信号不稳定 / 档案未读取</span></div></button>').join('')+'</div><div class="actionbar"><button class="btn" onclick="closeModal()">取消</button></div>')}
+function chooseEnemy(id){closeModal();let e=enemies.find(x=>x.id===id);if(!state.found.includes(id)){state.found.push(id);state.research[id]=state.research[id]||0;state.rp+=3}state.fight={enemy:id,hp:e.hp,turn:1,energy:3,hand:[],discard:[],used:{},block:0,enemyWeak:0,extracted:0,damageDone:0,lastType:'',wrong:0,log:['目标已识别：'+e.name,'首次遭遇研究记录 +3。'],over:false};for(let i=0;i<4;i++)drawCard();save();go('battle');renderBattle()}
+function allCards(){return [...baseCards,...(state.owned.includes('abnormality_card')?[{id:'abnormality_card',name:'异想体残响',type:'攻击',cost:1,damage:12,limit:1,desc:'造成12点BLACK伤害。',question:'阅读'}]:[])]}
+function getCard(id){return allCards().find(c=>c.id===id)||baseCards[0]}
+function drawCard(){let f=state.fight;if(!f||f.hand.length>=6)return;let pool=state.deck.length?state.deck:['strike','focus','guard','study'];let id=pool[Math.floor(Math.random()*pool.length)];f.hand.push(id)}
+function log(s){state.fight.log.unshift('第'+state.fight.turn+'回合：'+s);state.fight.log=state.fight.log.slice(0,30)}
+function renderBattle(){let f=state.fight;if(!f){$('#battleContent').innerHTML='<div class="empty">当前没有进行中的对局。<br><button class="btn primary" onclick="newDraw()">开始随机遭遇</button></div>';return}let e=enemies.find(x=>x.id===f.enemy);let r=state.research[e.id]||0;let known=r>=8;$('#battleContent').innerHTML='<div class="panel"><div class="eyebrow">ACTIVE ENCOUNTER / ROUND '+f.turn+'</div><div class="battlegrid"><div class="panel entity"><div><div class="eyebrow">PLAYER</div><h3>主管</h3><div class="small">HP '+state.hp+'/'+state.maxHp+'</div><div class="bar red"><i style="width:'+state.hp/state.maxHp*100+'%"></i></div><div class="small" style="margin-top:8px">SP '+state.sp+'/'+state.maxSp+'</div><div class="bar blue"><i style="width:'+state.sp/state.maxSp*100+'%"></i></div></div><div class="small muted">能量 '+f.energy+'/'+state.maxEnergy+'　防御 '+f.block+'</div></div><div class="panel entity"><div><div class="eyebrow">ABNORMALITY</div><div class="portrait">'+(r>=16?e.icon:'?')+'</div><h3>'+(r>=3?e.name:'未知异想体')+'</h3><div class="small">'+(known?'HP '+f.hp+'/'+e.hp:'生命状态：未知')+'</div>'+(known?'<div class="bar red"><i style="width:'+f.hp/e.hp*100+'%"></i></div>':'<div class="notice">研究不足：HP数值与抗性隐藏</div>')+'</div><div class="small muted">'+(r>=8?e.risk:'危险等级未解锁')+'</div></div></div></div><div class="panel"><div class="itemhead"><h3>你的手牌</h3><span class="tag">'+f.hand.length+'/6　已出牌 '+Object.values(f.used).reduce((a,b)=>a+b,0)+'</span></div><div class="hand">'+f.hand.map((id,i)=>{let c=getCard(id);let used=f.used[id]||0;return '<button class="card" '+((f.energy<c.cost||used>=c.limit||f.over)?'disabled':'')+' onclick="playCard('+i+')"><span class="cost">能量 '+c.cost+' · '+c.type+'</span><strong>'+c.name+'</strong><p>'+c.desc+'</p><small>答题类型：'+c.question+' · 本回合 '+used+'/'+c.limit+'</small></button>'}).join('')+'</div><div class="actionbar"><button class="btn primary" onclick="endTurn()" '+(f.over?'disabled':'')+'>结束玩家回合</button><button class="btn" onclick="inspectEnemy()">观察目标</button><button class="btn danger" onclick="retreat()">撤离对局</button></div></div><div class="panel"><h3>战斗记录</h3><div class="log">'+f.log.map(x=>'<div>'+escapeHtml(x)+'</div>').join('')+'</div></div>'}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function playCard(i){let f=state.fight;if(!f)return;let id=f.hand[i],c=getCard(id);if(f.energy<c.cost||(f.used[id]||0)>=c.limit)return;let q=questions[Math.floor(Math.random()*questions.length)];modal('<div class="eyebrow">KNOWLEDGE CHECK / '+q.type+'</div><h2>'+q.q+'</h2><div class="answers">'+q.a.map((a,j)=>'<button class="answer" onclick="answerCard('+i+','+j+','+q.ok+')">'+a+'</button>').join('')+'</div><p class="muted small">不设答题时间限制。答错时卡牌失效并扣除部分能量，异想体获得反击机会。</p><button class="btn" onclick="closeModal()">暂不作答</button>')}
+function answerCard(i,j,ok){closeModal();let f=state.fight;if(!f)return;let id=f.hand[i],c=getCard(id);f.used[id]=(f.used[id]||0)+1;f.hand.splice(i,1);if(j===ok){f.energy-=c.cost;applyCard(c);log('答题正确，'+c.name+'发动。');let gain=(c.pe||0)+1;f.extracted+=gain;state.pe+=gain;state.research[f.enemy]=(state.research[f.enemy]||0)+1;state.rp+=1;log('同步提取 '+gain+' PE，研究点 +1。')}else{f.energy=Math.max(0,f.energy-Math.max(1,Math.ceil(c.cost/2)));f.wrong++;log('答题错误，'+c.name+'失效，能量部分损失。');enemyAttack(true)}if(f.hp<=0){finish(true);return}if(state.hp<=0){die();return}save();renderBattle()}
+function applyCard(c){let f=state.fight,e=enemies.find(x=>x.id===f.enemy);if(c.damage){let mult=e.res[c.damageType||'RED']||1;let d=Math.round(c.damage*mult);f.hp-=d;f.damageDone+=d;log('造成 '+d+' 点伤害。')}if(c.block)f.block+=c.block;if(c.hp)state.hp=Math.min(state.maxHp,state.hp+c.hp);if(c.sp)state.sp=Math.min(state.maxSp,state.sp+c.sp);if(c.research){state.rp+=c.research;state.research[e.id]=(state.research[e.id]||0)+c.research}if(c.energy)f.energy=Math.min(state.maxEnergy,f.energy+c.energy);if(c.draw)drawCard();if(c.spCost)state.sp=Math.max(0,state.sp-c.spCost);if(c.id==='insight')f.enemyWeak=3}
+function endTurn(){let f=state.fight;if(!f||f.over)return;let e=enemies.find(x=>x.id===f.enemy);if(f.hp<=0){finish(true);return}let attacks=(e.id==='clock'&&f.turn%3===0)?2:1;if(e.id==='hound'&&f.damageDone===0)attacks=2;for(let i=0;i<attacks;i++)enemyAttack(false);if(state.hp<=0){die();return}if(f.hp<=0){finish(true);return}f.turn++;f.energy=Math.min(state.maxEnergy,f.energy+2);f.block=0;f.damageDone=0;f.used={};drawCard();drawCard();log('新回合开始：抽取2张卡牌，恢复2点基础能量。');if(e.id==='abyss'){state.sp=Math.max(0,state.sp-3);log('深井凝视造成3点SP损伤。')}save();renderBattle()}
+function enemyAttack(counter){let f=state.fight,e=enemies.find(x=>x.id===f.enemy);let dmg=e.atk+(counter?2:0);if(f.enemyWeak){dmg=Math.max(1,dmg-3);f.enemyWeak=0}let armor=state.equipped.armor==='starter_suit'?1:0;let dealt=Math.max(0,dmg-armor-f.block);f.block=Math.max(0,f.block-dealt);state.hp-=dealt;let mental=e.id==='orchid'&&f.turn%2===0?4:0;if(mental)state.sp-=mental;if(e.id==='abyss'&&state.sp<15)dmg+=2;log((counter?'答错触发反击：':'异想体行动预告：')+e.attack+'。造成 '+dealt+' HP'+(mental?'、'+mental+' SP':'')+' 伤害。');if(state.sp<=0){state.sp=0;log('精神崩溃！当前饰品与武器效果决定后果。');state.hp-=5;}}
+function inspectEnemy(){let f=state.fight,e=enemies.find(x=>x.id===f.enemy),r=state.research[e.id]||0;modal('<div class="eyebrow">OBSERVATION</div><h2>'+(r>=3?e.name:'未知目标')+'</h2><p>'+(r>=3?e.desc:'档案尚未解锁。需要继续遭遇并积累研究点。')+'</p><p class="muted small">'+(r>=8?e.mechanic:'特殊机制未解锁')+'</p><p class="muted small">研究进度：'+r+' 点</p><button class="btn" onclick="closeModal()">关闭</button>')}
+function finish(win){let f=state.fight,e=enemies.find(x=>x.id===f.enemy);if(win){state.rp+=5;state.research[e.id]=(state.research[e.id]||0)+5;state.unlocked.push(e.id);state.owned.push('abnormality_card');log('目标被击败。击败研究点 +5。');modal('<div class="eyebrow">ENCOUNTER COMPLETE</div><h2>异想体已击败</h2><p>'+e.name+' 已被击败。</p><p>本场实际提取 PE：'+f.extracted+'（已计入总量）</p><p>额外研究点：+5</p><p class="muted small">对局结束后自动恢复HP与SP。未提取的潜在PE不结算。</p><button class="btn primary" onclick="closeModal();state.hp=state.maxHp;state.sp=state.maxSp;state.fight=null;save();go('home')">返回总控台</button>')}else{modal('<div class="eyebrow">ENCOUNTER ENDED</div><h2>对局结束</h2><p>本场实际提取 PE：'+f.extracted+'</p><button class="btn primary" onclick="closeModal();state.hp=state.maxHp;state.sp=state.maxSp;state.fight=null;save();go('home')">返回总控台</button>')}f.over=true;save()}
+function die(){let f=state.fight;let e=enemies.find(x=>x.id===f.enemy);state.rp+=Math.floor((state.research[e.id]||0)/3);for(let slot of ['weapon','armor','charm']){let id=state.equipped[slot];if(id&&id!=='starter_baton'&&id!=='starter_suit'){state.inventory.push(id);state.equipped[slot]=null}}state.hp=0;state.sp=0;modal('<div class="eyebrow">FATAL ERROR</div><h2>主管死亡</h2><p>已装备的非初始E.G.O.装备掉落并进入本次遗失物记录；仓库物品、PE、研究点、研究进度、提取权限与卡组保留。</p><p>异想体下次重新挑战时恢复全部HP。</p><button class="btn primary" onclick="closeModal();state.hp=state.maxHp;state.sp=state.maxSp;state.fight=null;save();go('home')">重新整备</button>');state.fight=null;save()}
+function retreat(){let f=state.fight;if(!f)return;modal('<h2>确认撤离？</h2><p class="muted small">只保留本场已经实际提取的PE与已获得研究点。未提取产能不会结算。</p><div class="actionbar"><button class="btn" onclick="closeModal()">继续战斗</button><button class="btn danger" onclick="closeModal();state.hp=state.maxHp;state.sp=state.maxSp;state.fight=null;save();go(\'home\')">确认撤离</button></div>')}
+function renderArchive(){$('#archiveList').innerHTML=enemies.filter(e=>state.found.includes(e.id)).map(e=>{let r=state.research[e.id]||0;let stage=r>=16?'完整研究':r>=12?'高级研究':r>=8?'深入研究':r>=3?'初步研究':'首次遭遇';return '<div class="item"><div class="itemhead"><strong>'+(r>=3?e.name:'未知异想体')+'</strong><span class="tag">'+(r>=8?e.risk:'等级未解锁')+'</span></div><p class="small muted">'+(r>=3?e.desc:'尚无可公开档案。')+'</p><div class="small">研究阶段：'+stage+' · 研究点 '+r+'</div><div class="progress"><i style="width:'+Math.min(100,r/16*100)+'%"></i></div>'+(r>=8?'<p class="small">特殊机制：'+e.mechanic+'</p>':'')+(r>=16?'<p class="small">抗性：'+JSON.stringify(e.res)+' · PE上限：'+e.pe+'</p>':'')+'</div>'}).join('')||'<div class="empty">尚未发现任何异想体。前往随机遭遇开始建立档案。</div>'}
+function renderDeck(){let all=allCards();$('#deckCount').textContent=state.deck.length+'/15';$('#deckList').innerHTML=all.map(c=>'<div class="item"><div class="itemhead"><strong>'+c.name+'</strong><span class="tag">'+(state.deck.includes(c.id)?'已编入':'收藏')+'</span></div><p class="small muted">'+c.desc+'</p><div class="itemhead"><span class="small">能量 '+c.cost+' · '+c.type+' · 每回合限用 '+c.limit+'</span><button class="btn" onclick="toggleDeck(\''+c.id+'\')">'+(state.deck.includes(c.id)?'移出卡组':'加入卡组')+'</button></div></div>').join('')}
+function toggleDeck(id){let i=state.deck.indexOf(id);if(i>=0){if(state.deck.length<=1)return;state.deck.splice(i,1)}else if(state.deck.length<15)state.deck.push(id);save();renderDeck()}function resetDeck(){state.deck=['strike','strike','focus','guard','study'];save();renderDeck()}
+const egos=[{id:'starter_baton',name:'初始防爆棍',slot:'weapon',cost:0,desc:'基础武器，永久保留。'},{id:'starter_suit',name:'初始西装',slot:'armor',cost:0,desc:'基础防具，提供少量伤害减免，永久保留。'},...enemies.map(e=>({id:'ego_'+e.id,name:e.ego,slot:e.id==='mirror'?'armor':'weapon',cost:e.cost,desc:'源自'+e.name+'的E.G.O.。'+e.mechanic}))];
+function renderGear(){let slots=['weapon','armor','charm'];$('#gearContent').innerHTML=slots.map(s=>'<div class="panel"><h3>'+({weapon:'武器',armor:'防具',charm:'饰品'}[s])+'</h3><div class="itemhead"><strong>'+(egos.find(x=>x.id===state.equipped[s])?.name||'未装备')+'</strong><span class="tag">当前装备</span></div><div class="actionbar">'+egos.filter(x=>x.slot===s&& (x.id.startsWith('starter')||state.inventory.includes(x.id))).map(x=>'<button class="btn" onclick="equip(\''+s+'\',\''+x.id+'\')">'+x.name+'</button>').join('')+'</div></div>').join('')+'<div class="panel"><h3>仓库 / 遗失物</h3><p class="small muted">'+(state.inventory.length?state.inventory.map(id=>egos.find(x=>x.id===id)?.name||id).join('、'):'暂无可装备的仓库物品。')+'</p></div>'}
+function equip(s,id){let old=state.equipped[s];if(old&&!old.startsWith('starter'))state.inventory.push(old);state.inventory=state.inventory.filter(x=>x!==id);state.equipped[s]=id;save();renderGear()}
+function renderExtract(){$('#extractList').innerHTML=enemies.filter(e=>state.found.includes(e.id)).map(e=>{let r=state.research[e.id]||0,ready=r>=16,ego=egos.find(x=>x.id==='ego_'+e.id);let have=state.inventory.includes(ego.id)||Object.values(state.equipped).includes(ego.id);return '<div class="item"><div class="itemhead"><strong>'+e.ego+'</strong><span class="tag">'+(ready?'已解锁提取':'研究未完成')+'</span></div><p class="small muted">'+e.name+' · 需要 '+e.cost+' PE · 当前研究 '+r+'/16</p><button class="btn '+(ready?'primary':'')+'" '+(!ready||state.pe<e.cost||have?'disabled':'')+' onclick="extractEgo(\''+e.id+'\')">'+(have?'已拥有':ready?'消耗PE提取':'完成研究后解锁')+'</button></div>'}).join('')||'<div class="empty">尚无已发现的异想体。</div>'}
+function extractEgo(id){let e=enemies.find(x=>x.id===id),item=egos.find(x=>x.id==='ego_'+id);if(state.pe<e.cost)return;state.pe-=e.cost;state.inventory.push(item.id);save();renderExtract()}
+const modules=['单词','短语','语法','听力','阅读','写作'];function renderStudy(){$('#studyGrid').innerHTML=['小学','七年级','八年级','九年级'].map((g,i)=>'<div class="panel"><div class="eyebrow">GRADE '+(i||'PRIMARY')+'</div><h3>'+g+'</h3><div class="actionbar">'+modules.map(m=>'<button class="btn" onclick="practice(\''+g+'\',\''+m+'\')">'+m+'</button>').join('')+'</div></div>').join('')}
+function practice(g,m){let q=questions.filter(x=>m==='单词'?x.type==='单词':m==='短语'?x.type==='短语':m==='语法'?x.type==='语法':true);let x=q[Math.floor(Math.random()*q.length)];$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+m+'</div><h3>'+x.q+'</h3><div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\''+g+'\',\''+m+'\','+i+','+x.ok+',this)">'+a+'</button>').join('')+'</div><div id="studyFeedback" class="small muted" style="margin-top:12px">完成练习以记录掌握进度。</div>'}
+function studyAnswer(g,m,i,ok,el){let good=i===ok;$$('#studyPractice .answer').forEach(b=>b.disabled=true);el.classList.add(good?'correct':'wrong');let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);if(good){state.rp+=1;state.owned.push('insight');$('#studyFeedback').textContent='回答正确。研究点 +1；该模块掌握记录已更新。'}else $('#studyFeedback').textContent='回答错误。正确答案：'+questions.find(x=>x.a[i]===x.a[ok])?.a[ok]+'。建议复习后再练习。';save()}
+renderTop();go('home');
+</script></body></html>

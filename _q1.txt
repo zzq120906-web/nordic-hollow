@@ -1,2 +1,0 @@
-TIER high MOBILE 0 FPS 58,60,57,55,57 RES 1216x684 calls 154 tris 1110388 ssao true taa true lite 0 pr 0.95 rs undefined
-ERRS none

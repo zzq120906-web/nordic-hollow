@@ -1,4 +1,0 @@
-TARGET {"id":"core-crate-29","x":-16.6,"z":-9.4,"zone":"core"}
-OPEN {"hidden":false,"cols":"2","cells":4,"name":"普通储物箱","spec":"2 × 2 格位 · 容量 4","zone":"村舍区","state":"搜索中","note":"搜索中… 放大镜正在翻找","mag":"on"}
-DONE {"state":"已搜索","result":"搜索完毕 · 内部空置","shown":true} CLOSED true FPS 60
-ERRS none

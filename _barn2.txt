@@ -1,4 +1,0 @@
-south z=+4.5 gaps>0.35m: 2.2,2.2
-north z=-4.5 gaps>0.35m: none
-west x=-8 gaps>0.35m: none
-east x=+8 gaps>0.35m: 3.04

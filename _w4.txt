@@ -1,2 +1,0 @@
-shot w_in
-shot w_in2

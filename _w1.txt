@@ -1,2 +1,0 @@
-shot w_shore
-shot w_mid

@@ -1,2 +1,0 @@
-shot bn1
-shot bn2

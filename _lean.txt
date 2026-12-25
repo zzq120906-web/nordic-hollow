@@ -1,4 +1,0 @@
-WALK {"d":5.04,"lean":0,"run":false}
-RUN {"d":9.29,"lean":0,"run":false}
-LEAN_Q_RUN {"d":7.75,"lean":-0.24,"run":false}
-LEAN_E_RUN {"d":4.82,"lean":0.24,"run":false}

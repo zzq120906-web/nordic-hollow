@@ -1,6 +1,0 @@
-shot q1
-shot q2
-shot q3
-shot q4
-shot q5
-shot q6

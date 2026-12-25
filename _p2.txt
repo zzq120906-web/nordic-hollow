@@ -1,2 +1,0 @@
-shot p_lite
-shot p_lite2

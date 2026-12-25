@@ -1,2 +1,0 @@
-TIER low MOBILE 1 FPS 60,60,60,60,60 RES 304x660 calls 280 tris 1277440 ssao false taa false lite 1 pr 0.85 rs 0.92
-ERRS none

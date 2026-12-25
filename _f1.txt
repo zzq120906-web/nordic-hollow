@@ -1,2 +1,0 @@
-shot fin_pond
-shot fin_vil

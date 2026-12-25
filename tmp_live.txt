@@ -1,6 +1,0 @@
-ONLINE V d17cb5a7,d17cb5a7
-shot live_pond
-shot live_barn
-shot live_house
-shot live_well
-ERRS none

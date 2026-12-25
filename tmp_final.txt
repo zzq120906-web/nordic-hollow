@@ -1,7 +1,0 @@
-SETTINGS {"weatherNodes":0,"hasWeatherWord":false}
-SETTEXT 
-MAP {"shown":true,"cls":"hidden","colors":60,"avgR":201}
-LEAN walk= 2.66 lean= 1.20 ratio= 0.45
-REFRESH {"searched":false,"anySearched":0} id core-crate-29
-FPS 60
-ERRS none
