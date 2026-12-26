@@ -115,6 +115,31 @@ const extraQuestions=[
 ];
 questions.push(...extraQuestions);
 questions.push({q:'Write the English sentence: “我们应该保护环境。”',a:['We should protect the environment.'],ok:0,type:'写作',level:2,mode:'input',answer:'We should protect the environment.',hint:'写作练习'});
+questions.push(
+{q:'What is the plural of “child”?',a:['childs','children','childes','childrens'],ok:1,type:'单词',level:1,grade:'小学'},
+{q:'Choose the word for “图书馆”.',a:['museum','library','station','factory'],ok:1,type:'单词',level:1,grade:'小学'},
+{q:'“看电视”正确表达是？',a:['look TV','watch TV','see TV','read TV'],ok:1,type:'短语',level:1,grade:'小学'},
+{q:'There ___ two apples on the table.',a:['is','are','am','be'],ok:1,type:'语法',level:1,grade:'小学'},
+{q:'Read: “Ben has a red bike. He rides it to school.” How does Ben go to school?',a:['By bus.','On foot.','By bike.','By car.'],ok:2,type:'阅读',level:1,grade:'小学',passage:'Ben has a red bike. He rides it to school.'},
+{q:'Spell the word meaning “朋友”.',a:['friend','freind','frend','freind'],ok:0,type:'单词',level:1,grade:'小学'},
+{q:'Choose: I ___ my homework yesterday.',a:['do','does','did','doing'],ok:1,type:'语法',level:2,grade:'七年级'},
+{q:'“擅长于”对应哪个短语？',a:['be good at','be worried about','be late for','be famous as'],ok:0,type:'短语',level:2,grade:'七年级'},
+{q:'Choose the correct question.',a:['Where you live?','Where do you live?','Where does you live?','Where are you live?'],ok:1,type:'语法',level:2,grade:'七年级'},
+{q:'Listen and choose: “She is waiting for her friend.”',a:['She is looking for a friend.','She is waiting for her friend.','She is talking to her friend.','She is leaving her friend.'],ok:1,type:'听力',level:2,grade:'七年级',mode:'listen',say:'She is waiting for her friend.'},
+{q:'Translate: “我每天步行去学校。”',a:['I walk to school every day.','I walks to school every day.','I walking to school every day.','I walked school every day.'],ok:0,type:'翻译',level:2,grade:'七年级'},
+{q:'Read: “Lucy was tired, so she went to bed early.” Why did Lucy go to bed early?',a:['She was tired.','She was hungry.','She had a test.','She was angry.'],ok:0,type:'阅读',level:2,grade:'七年级',passage:'Lucy was tired, so she went to bed early.'},
+{q:'Choose: I have known him ___ three years.',a:['since','for','at','from'],ok:1,type:'短语',level:2,grade:'八年级'},
+{q:'Choose the correct passive sentence.',a:['The room cleans every day.','The room is cleaned every day.','The room cleaned every day.','The room is cleaning every day.'],ok:1,type:'语法',level:3,grade:'八年级'},
+{q:'Spell the word meaning “环境”.',a:['environment','enviroment','envirnment','environmant'],ok:0,type:'单词',level:2,grade:'八年级'},
+{q:'Listen: “Could you tell me how to get to the museum?” What is the speaker asking for?',a:['The museum opening time.','Directions to the museum.','The price of a ticket.','A museum guide.'],ok:1,type:'听力',level:3,grade:'八年级',mode:'listen',say:'Could you tell me how to get to the museum?'},
+{q:'Translate into English: “如果你努力学习，你就会取得进步。”',a:['If you study hard, you will make progress.','If you will study hard, you make progress.','If you studied hard, you make progress.','If study hard, you will progress.'],ok:0,type:'翻译',level:3,grade:'八年级'},
+{q:'Read: “The town has changed a lot since the new bridge was built.” What does the sentence tell us?',a:['The town has remained the same.','The bridge has not been used.','The town is different now.','The town has become smaller.'],ok:2,type:'阅读',level:3,grade:'八年级',passage:'The town has changed a lot since the new bridge was built.'},
+{q:'Choose: If I ___ enough time, I will visit you.',a:['have','will have','had','having'],ok:0,type:'语法',level:3,grade:'九年级'},
+{q:'“为……做准备”最恰当的短语是？',a:['prepare for','pay for','care for','search for'],ok:0,type:'短语',level:3,grade:'九年级'},
+{q:'Choose the correct sentence.',a:['The book which I bought it is interesting.','The book that I bought is interesting.','The book I bought it is interesting.','The book who I bought is interesting.'],ok:1,type:'语法',level:3,grade:'九年级'},
+{q:'Read: “Online learning is convenient, but students need self-control.” What is the main idea?',a:['Online learning has benefits and requires self-control.','Online learning is always ineffective.','Students should never use computers.','Self-control is unnecessary.'],ok:0,type:'阅读',level:3,grade:'九年级',passage:'Online learning is convenient, but students need self-control.'},
+{q:'Write in English: “保护野生动物很重要。”',a:['It is important to protect wild animals.'],ok:0,type:'写作',level:3,grade:'九年级',mode:'input',answer:'It is important to protect wild animals.'}
+);
 const extraCards=[
 {id:'vocab_chain',name:'词汇连锁',type:'攻击',cost:1,damage:11,limit:2,desc:'造成11点RED伤害。答错仅损失1能量；连续答对可额外提取PE。',question:'单词',failEnergy:1,starter:false,pe:1},
 {id:'translation',name:'双向翻译',type:'攻击',cost:2,damage:17,limit:1,desc:'造成17点WHITE伤害。答错时损失2SP，不扣能量。',question:'翻译',failEnergy:0,failSp:2,starter:false,damageType:'WHITE'},
@@ -215,7 +240,7 @@ let grades=['小学','七年级','八年级','九年级'];let cats=['单词','�
 $('#studyGrid').innerHTML=grades.map((g,i)=>'<div class="panel"><div class="eyebrow">GRADE '+(i||'PRIMARY')+'</div><h3>'+g+'</h3>'+cats.map(m=>'<div class="item" style="margin:6px 0"><div class="itemhead"><strong>'+m+'</strong><span class="tag">掌握 '+(state.learn[g+'_'+m]||0)+'</span></div><button class="btn" onclick="practice(\\''+g+'\\',\\''+m+'\\')">开始练习</button></div>').join('')+'</div>').join('');
 };
 practice=function(g,m){
-let candidates=questions.filter(x=>x.type===m&&x.level<=learningLevel());if(!candidates.length)candidates=questions.filter(x=>x.type===m);let x=candidates[Math.floor(Math.random()*candidates.length)];
+let gradePool=questions.filter(x=>x.type===m&&x.grade===g&&x.level<=learningLevel());let candidates=gradePool.length?gradePool:questions.filter(x=>x.type===m&&x.level<=learningLevel());if(!candidates.length)candidates=questions.filter(x=>x.type===m);let x=candidates[Math.floor(Math.random()*candidates.length)];
 $('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+m+'</div>'+(x.passage?'<div class="notice">'+escapeHtml(x.passage)+'</div>':'')+'<h3>'+escapeHtml(x.q)+'</h3>'+(x.mode==='input'?'<input id="studyTyped" placeholder="输入答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\\''+g+'\\',\\''+m+'\\')">提交</button>':'<div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\\''+g+'\\',\\''+m+'\\','+i+','+x.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>')+(x.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted" style="margin-top:12px">答对后记录掌握进度。</div>';
 window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;if(x.mode==='listen')studySpeak();
 };
