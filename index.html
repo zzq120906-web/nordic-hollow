@@ -265,8 +265,6 @@ const oldRenderBattle=renderBattle;
 renderBattle=function(){oldRenderBattle();let f=state.fight;if(!f)return;let e=enemies.find(x=>x.id===f.enemy);let r=state.research[e.id]||0;let portrait=$('#battleContent .entity:nth-child(2) .portrait');if(portrait)portrait.textContent=r>=16?e.icon:r>=12?'◌':r>=8?'◍':r>=3?'◉':'?';};
 const oldExtractPE=extractPE;
 extractPE=function(n){return oldExtractPE(n)};
-const oldSave=save;
-save=function(){oldSave();};
 state.owned=[...new Set([...(state.owned||[]),...extraCards.map(c=>c.id)])];
 save();renderTop();renderDeck();
 })();
