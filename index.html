@@ -282,7 +282,7 @@ $('#deckCount').textContent=state.deck.length+'/15';
 $('#deckList').innerHTML=all.map(c=>'<div class="item"><div class="itemhead"><strong>'+c.name+'</strong><span class="tag">'+(state.deck.includes(c.id)?'已编入':'收藏')+'</span></div><p class="small muted">'+c.desc+'</p><div class="itemhead"><span class="small">能量 '+c.cost+' · '+c.type+' · 每回合限用 '+c.limit+'</span><button class="btn" onclick="toggleDeck(\\''+c.id+'\\')">'+(state.deck.includes(c.id)?'移出卡组':'加入卡组')+'</button></div></div>').join('')||'<div class="empty">尚未解锁其他卡牌。通过学习中心练习或击败异想体获得新卡。</div>';
 };
 toggleDeck=function(id){if(!state.owned.includes(id))return;let i=state.deck.indexOf(id);if(i>=0){if(state.deck.length<=1)return;state.deck.splice(i,1)}else if(state.deck.length<15)state.deck.push(id);save();renderDeck()};
-window.unlockLearningCards=unlockLearningCards;
+window.unlockLearningCards=unlockLearningCards;unlockLearningCards();
 const prevFinish=finish;
 finish=function(win){
 let f=state.fight;if(win&&f){let reward=rewardCards[f.enemy];if(reward&&!state.owned.includes(reward.id)){state.owned.push(reward.id);log('击败奖励：解锁特殊卡牌「'+reward.name+'」。')}}
