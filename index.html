@@ -228,7 +228,7 @@ const oldRenderGear=renderGear;
 renderGear=function(){
 let slots=['weapon','armor','charm'];let owned=egos.filter(x=>x.id.startsWith('starter')||state.inventory.includes(x.id));
 const charms=[{id:'charm_mirror',name:'镜面碎片',slot:'charm',desc:'首次答错额外保留1点能量。'},{id:'charm_clock',name:'停摆齿轮',slot:'charm',desc:'每三回合额外恢复1点能量。'},{id:'charm_orchid',name:'静默花瓣',slot:'charm',desc:'精神崩溃时减少生命损失。'}];
-$('#gearContent').innerHTML=slots.map(s=>{let items=(s==='charm'?charms:egos).filter(x=>x.slot===s&&(x.id.startsWith('starter')||state.inventory.includes(x.id)));return '<div class="panel"><h3>'+({weapon:'武器',armor:'防具',charm:'饰品'}[s])+'</h3><div class="itemhead"><strong>'+(egos.find(x=>x.id===state.equipped[s])?.name||charms.find(x=>x.id===state.equipped[s])?.name||'未装备')+'</strong><span class="tag">当前装备</span></div><div class="actionbar">'+items.map(x=>'<button class="btn" onclick="equip(\\''+s+'\\',\\''+x.id+'\\')">'+x.name+'</button>').join('')+'</div>'+items.map(x=>'<p class="small muted">'+x.desc+'</p>').join('')+'</div>'}).join('')+'<div class="panel"><h3>仓库</h3><p class="small muted">'+(state.inventory.map(id=>egos.find(x=>x.id===id)?.name||charms.find(x=>x.id===id)?.name||id).join('、')||'暂无物品')+'</p></div>';
+$('#gearContent').innerHTML=slots.map(s=>{let items=(s==='charm'?charms:egos).filter(x=>x.slot===s&&(x.id.startsWith('starter')||state.inventory.includes(x.id)));return '<div class="panel"><h3>'+({weapon:'武器',armor:'防具',charm:'饰品'}[s])+'</h3><div class="itemhead"><strong>'+(egos.find(x=>x.id===state.equipped[s])?.name||charms.find(x=>x.id===state.equipped[s])?.name||'未装备')+'</strong><span class="tag">当前装备</span></div><div class="actionbar">'+items.map(x=>'<button class="btn" onclick="equip(\''+s+'\',\''+x.id+'\')">'+x.name+'</button>').join('')+'</div>'+items.map(x=>'<p class="small muted">'+x.desc+'</p>').join('')+'</div>'}).join('')+'<div class="panel"><h3>仓库</h3><p class="small muted">'+(state.inventory.map(id=>egos.find(x=>x.id===id)?.name||charms.find(x=>x.id===id)?.name||id).join('、')||'暂无物品')+'</p></div>';
 };
 const oldEquip=equip;
 equip=function(s,id){let old=state.equipped[s];if(old&&!old.startsWith('starter'))state.inventory.push(old);state.inventory=state.inventory.filter(x=>x!==id);state.equipped[s]=id;save();renderGear()};
@@ -237,11 +237,11 @@ roundEnergy=function(){let n=state.equipped.weapon==='starter_baton'?2:1;if(stat
 const oldRenderStudy=renderStudy;
 renderStudy=function(){
 let grades=['小学','七年级','八年级','九年级'];let cats=['单词','短语','语法','听力','阅读','写作'];
-$('#studyGrid').innerHTML=grades.map((g,i)=>'<div class="panel"><div class="eyebrow">GRADE '+(i||'PRIMARY')+'</div><h3>'+g+'</h3>'+cats.map(m=>'<div class="item" style="margin:6px 0"><div class="itemhead"><strong>'+m+'</strong><span class="tag">掌握 '+(state.learn[g+'_'+m]||0)+'</span></div><button class="btn" onclick="practice(\\''+g+'\\',\\''+m+'\\')">开始练习</button></div>').join('')+'</div>').join('');
+$('#studyGrid').innerHTML=grades.map((g,i)=>'<div class="panel"><div class="eyebrow">GRADE '+(i||'PRIMARY')+'</div><h3>'+g+'</h3>'+cats.map(m=>'<div class="item" style="margin:6px 0"><div class="itemhead"><strong>'+m+'</strong><span class="tag">掌握 '+(state.learn[g+'_'+m]||0)+'</span></div><button class="btn" onclick="practice(\''+g+'\',\''+m+'\')">开始练习</button></div>').join('')+'</div>').join('');
 };
 practice=function(g,m){
 let gradePool=questions.filter(x=>x.type===m&&x.grade===g&&x.level<=learningLevel());let candidates=gradePool.length?gradePool:questions.filter(x=>x.type===m&&x.level<=learningLevel());if(!candidates.length)candidates=questions.filter(x=>x.type===m);let x=candidates[Math.floor(Math.random()*candidates.length)];
-$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+m+'</div>'+(x.passage?'<div class="notice">'+escapeHtml(x.passage)+'</div>':'')+'<h3>'+escapeHtml(x.q)+'</h3>'+(x.mode==='input'?'<input id="studyTyped" placeholder="输入答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\\''+g+'\\',\\''+m+'\\')">提交</button>':'<div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\\''+g+'\\',\\''+m+'\\','+i+','+x.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>')+(x.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted" style="margin-top:12px">答对后记录掌握进度。</div>';
+$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+m+'</div>'+(x.passage?'<div class="notice">'+escapeHtml(x.passage)+'</div>':'')+'<h3>'+escapeHtml(x.q)+'</h3>'+(x.mode==='input'?'<input id="studyTyped" placeholder="输入答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\''+g+'\',\''+m+'\')">提交</button>':'<div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\''+g+'\',\''+m+'\','+i+','+x.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>')+(x.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted" style="margin-top:12px">答对后记录掌握进度。</div>';
 window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;if(x.mode==='listen')studySpeak();
 };
 window.studySpeak=function(){let q=window.studyQuestion;if(q&&q.say&&'speechSynthesis'in window){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(q.say);u.lang='en-US';speechSynthesis.speak(u)}};
@@ -259,7 +259,7 @@ let progress=state.unlocked.length+Math.floor(state.rp/12)+Math.floor(Object.val
 let max=progress>=8?enemies.length:progress>=4?5:progress>=2?4:3;
 let pool=enemies.slice(0,max);if(!pool.length)pool=enemies.slice(0,3);
 let picks=[];while(picks.length<Math.min(3,pool.length)){let e=pool[Math.floor(Math.random()*pool.length)];if(!picks.some(x=>x.id===e.id))picks.push(e)}
-modal('<div class="eyebrow">UNKNOWN CONTAINMENT SIGNALS</div><h2>检测到三个未知目标</h2><p class="muted small">身份、危险等级、HP、抗性与能力均隐藏。目标池随击败、研究和学习成长逐步扩大。</p><div class="grid">'+picks.map((e,i)=>'<button class="choice" onclick="chooseEnemy(\\''+e.id+'\\')"><span class="sigil">▧</span><div><strong>未知目标 '+String.fromCharCode(65+i)+'</strong><span class="hint">信号不稳定 / 档案未读取</span></div></button>').join('')+'</div><button class="btn" onclick="closeModal()">取消</button>');
+modal('<div class="eyebrow">UNKNOWN CONTAINMENT SIGNALS</div><h2>检测到三个未知目标</h2><p class="muted small">身份、危险等级、HP、抗性与能力均隐藏。目标池随击败、研究和学习成长逐步扩大。</p><div class="grid">'+picks.map((e,i)=>'<button class="choice" onclick="chooseEnemy(\''+e.id+'\')"><span class="sigil">▧</span><div><strong>未知目标 '+String.fromCharCode(65+i)+'</strong><span class="hint">信号不稳定 / 档案未读取</span></div></button>').join('')+'</div><button class="btn" onclick="closeModal()">取消</button>');
 };
 const oldRenderBattle=renderBattle;
 renderBattle=function(){oldRenderBattle();let f=state.fight;if(!f)return;let e=enemies.find(x=>x.id===f.enemy);let r=state.research[e.id]||0;let portrait=$('#battleContent .entity:nth-child(2) .portrait');if(portrait)portrait.textContent=r>=16?e.icon:r>=12?'◌':r>=8?'◍':r>=3?'◉':'?';};
@@ -305,7 +305,7 @@ const prevRenderDeck=renderDeck;
 renderDeck=function(){
 let all=allCards().filter(c=>state.owned.includes(c.id));
 $('#deckCount').textContent=state.deck.length+'/15';
-$('#deckList').innerHTML=all.map(c=>'<div class="item"><div class="itemhead"><strong>'+c.name+'</strong><span class="tag">'+(state.deck.includes(c.id)?'已编入':'收藏')+'</span></div><p class="small muted">'+c.desc+'</p><div class="itemhead"><span class="small">能量 '+c.cost+' · '+c.type+' · 每回合限用 '+c.limit+'</span><button class="btn" onclick="toggleDeck(\\''+c.id+'\\')">'+(state.deck.includes(c.id)?'移出卡组':'加入卡组')+'</button></div></div>').join('')||'<div class="empty">尚未解锁其他卡牌。通过学习中心练习或击败异想体获得新卡。</div>';
+$('#deckList').innerHTML=all.map(c=>'<div class="item"><div class="itemhead"><strong>'+c.name+'</strong><span class="tag">'+(state.deck.includes(c.id)?'已编入':'收藏')+'</span></div><p class="small muted">'+c.desc+'</p><div class="itemhead"><span class="small">能量 '+c.cost+' · '+c.type+' · 每回合限用 '+c.limit+'</span><button class="btn" onclick="toggleDeck(\''+c.id+'\')">'+(state.deck.includes(c.id)?'移出卡组':'加入卡组')+'</button></div></div>').join('')||'<div class="empty">尚未解锁其他卡牌。通过学习中心练习或击败异想体获得新卡。</div>';
 };
 toggleDeck=function(id){if(!state.owned.includes(id))return;let i=state.deck.indexOf(id);if(i>=0){if(state.deck.length<=1)return;state.deck.splice(i,1)}else if(state.deck.length<15)state.deck.push(id);save();renderDeck()};
 window.unlockLearningCards=unlockLearningCards;unlockLearningCards();
@@ -343,15 +343,15 @@ const routes={
 };
 const cats=['单词','短语','语法','听力','阅读','写作'];
 renderStudy=function(){
-$('#studyGrid').innerHTML=Object.keys(routes).map((g,i)=>'<div class="panel"><div class="eyebrow">LEARNING ROUTE / '+(i+1)+'</div><h3>'+g+'</h3><p class="small muted">章节只作为学习路线；完成对应练习并答对后才累计掌握记录。</p>'+routes[g].map((ch,j)=>'<button class="btn" style="margin:4px" onclick="practiceChapter(\\''+g+'\\',\\''+ch+'\\')">'+ch+' · 掌握 '+((state.chapterMastery||{})[g+'_'+ch]||0)+'</button>').join('')+'<div class="divider"></div><div class="small muted">专项训练</div>'+cats.map(m=>'<button class="btn" style="margin:3px" onclick="practice(\\''+g+'\\',\\''+m+'\\')">'+m+' '+(state.learn[g+'_'+m]||0)+'</button>').join('')+'</div>').join('');
+$('#studyGrid').innerHTML=Object.keys(routes).map((g,i)=>'<div class="panel"><div class="eyebrow">LEARNING ROUTE / '+(i+1)+'</div><h3>'+g+'</h3><p class="small muted">章节只作为学习路线；完成对应练习并答对后才累计掌握记录。</p>'+routes[g].map((ch,j)=>'<button class="btn" style="margin:4px" onclick="practiceChapter(\''+g+'\',\''+ch+'\')">'+ch+' · 掌握 '+((state.chapterMastery||{})[g+'_'+ch]||0)+'</button>').join('')+'<div class="divider"></div><div class="small muted">专项训练</div>'+cats.map(m=>'<button class="btn" style="margin:3px" onclick="practice(\''+g+'\',\''+m+'\')">'+m+' '+(state.learn[g+'_'+m]||0)+'</button>').join('')+'</div>').join('');
 };
 window.practiceChapter=function(g,ch){
 let pool=questions.filter(x=>x.grade===g&&x.level<=learningLevel());if(!pool.length)pool=questions.filter(x=>x.grade===g);if(!pool.length)pool=questions.filter(x=>x.level<=learningLevel());
 let q=pool[Math.floor(Math.random()*pool.length)],m=q.type;
 window.studyQuestion=q;window.studyGrade=g;window.studyModule=m;window.currentChapter=g+'_'+ch;
 let body=q.passage?'<div class="notice">'+escapeHtml(q.passage)+'</div>':'';
-let input=q.mode==='input'?'<input id="studyTyped" placeholder="输入答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\\''+g+'\\',\\''+m+'\\')">提交答案</button>':
-'<div class="answers">'+q.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\\''+g+'\\',\\''+m+'\\','+i+','+q.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>';
+let input=q.mode==='input'?'<input id="studyTyped" placeholder="输入答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\''+g+'\',\''+m+'\')">提交答案</button>':
+'<div class="answers">'+q.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\''+g+'\',\''+m+'\','+i+','+q.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>';
 $('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+ch+' / '+m+'</div>'+body+'<h3>'+escapeHtml(q.q)+'</h3>'+input+(q.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted" style="margin-top:12px">完成本题后记录掌握进度；仅打开章节不增加进度。</div>';
 if(q.mode==='listen')studySpeak();
 };
@@ -382,7 +382,7 @@ let all=allCards().filter(c=>state.owned.includes(c.id));
 $('#deckCount').textContent=state.deck.length+'/15';
 $('#deckList').innerHTML=all.map(c=>{
 let live=getCard(c.id),can=upgradeable.has(c.id),up=state.upgraded.includes(c.id);
-return '<div class="item"><div class="itemhead"><strong>'+live.name+'</strong><span class="tag">'+(state.deck.includes(c.id)?'已编入':'收藏')+'</span></div><p class="small muted">'+live.desc+'</p><div class="itemhead"><span class="small">能量 '+live.cost+' · '+live.type+' · 每回合限用 '+live.limit+'</span><button class="btn" onclick="toggleDeck(\\''+c.id+'\\')">'+(state.deck.includes(c.id)?'移出卡组':'加入卡组')+'</button></div>'+(can?'<div class="actionbar"><button class="btn" '+(up||learningLevel()<2||state.pe<8?'disabled':'')+' onclick="upgradeCard(\\''+c.id+'\\')">'+(up?'已强化':'强化卡牌 · 8 PE · 学习进度2级')+'</button></div>':'')+'</div>';
+return '<div class="item"><div class="itemhead"><strong>'+live.name+'</strong><span class="tag">'+(state.deck.includes(c.id)?'已编入':'收藏')+'</span></div><p class="small muted">'+live.desc+'</p><div class="itemhead"><span class="small">能量 '+live.cost+' · '+live.type+' · 每回合限用 '+live.limit+'</span><button class="btn" onclick="toggleDeck(\''+c.id+'\')">'+(state.deck.includes(c.id)?'移出卡组':'加入卡组')+'</button></div>'+(can?'<div class="actionbar"><button class="btn" '+(up||learningLevel()<2||state.pe<8?'disabled':'')+' onclick="upgradeCard(\''+c.id+'\')">'+(up?'已强化':'强化卡牌 · 8 PE · 学习进度2级')+'</button></div>':'')+'</div>';
 }).join('')||'<div class="empty">尚未解锁其他卡牌。通过学习中心练习或击败异想体获得新卡。</div>';
 };
 renderDeck();
