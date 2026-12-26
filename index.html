@@ -600,7 +600,7 @@ state.sp=Math.max(0,state.sp-mental);
 if(e.id==='warden')f.wardenGuard=Math.min(5,(f.wardenGuard||0)+1);
 if(e.id==='blank'&&counter)state.sp=Math.max(0,state.sp-3);
 if(e.id==='echo'&&counter)f.energy=Math.max(0,f.energy-1);
-if(e.id==='train'&&f.turn%4===3)log('失序列车正在蓄力，下一回合动作将更强。');
+if(e.id==='train'&&f.turn%4===3)log('寂静交响曲正在蓄力，下一回合动作将更强。');
 log((counter?'答错后的反击落下。':'预警结束，异想体行动落下。')+' HP损失 '+dealt+(mental?'，SP损失 '+mental:'')+'。');
 f.warning=null;f.resolving=false;
 if(state.sp<=0){state.sp=0;mentalBreak()}
