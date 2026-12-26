@@ -778,6 +778,8 @@ save();renderBattle();enemyAttack(true,c.failEnemy||0);
 </script>
 
 <script>
+function gradeCap(g){return g==='小学'?1:g==='七年级'?2:g==='八年级'?2:3}
+function poolFor(g,m){let cap=Math.min(learningLevel(),gradeCap(g));return questions.filter(x=>x.grade===g&&x.type===m&&x.level<=cap)}
 practice=function(g,m){
 window.currentChapter=null;let p=poolFor(g,m);
 if(!p.length){$('#studyPractice').innerHTML='<div class="notice">当前英语学习进度尚未达到'+g+'的题目范围。先完成已开放年级的练习，提升掌握等级后再解锁本章节。</div>';return}
