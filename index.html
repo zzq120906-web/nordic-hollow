@@ -18,12 +18,12 @@
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const enemies=[
-{id:'one',name:'孤独的鸟',risk:'ZAYIN',icon:'◉',hp:38,atk:6,pe:12,res:{RED:1,WHITE:1,BLACK:1,PALE:1},desc:'一只渴望被注视的小鸟。它会在受到连续攻击后变得焦躁。',mechanic:'连续受到攻击时，下次攻击额外造成精神伤害。',attack:'振翅啄击',ego:'孤独鸟之喙',cost:8},
-{id:'mirror',name:'镜中来客',risk:'TETH',icon:'▧',hp:52,atk:7,pe:16,res:{RED:1,WHITE:.8,BLACK:1.2,PALE:1},desc:'镜面深处存在另一个模糊的人影。它会模仿你上一回合的行动。',mechanic:'玩家连续使用同类卡牌时，镜像反击增强。',attack:'镜面碎裂',ego:'镜面外套',cost:11},
-{id:'clock',name:'停摆的钟',risk:'TETH',icon:'◷',hp:46,atk:5,pe:18,res:{RED:.8,WHITE:1,BLACK:1,PALE:1.2},desc:'指针停在无法辨认的刻度。它会周期性压缩行动窗口。',mechanic:'每第三回合额外行动一次。',attack:'迟滞回响',ego:'停摆指针',cost:12},
-{id:'orchid',name:'无声花园',risk:'HE',icon:'✿',hp:68,atk:8,pe:22,res:{RED:1,WHITE:.7,BLACK:1.1,PALE:1},desc:'花朵在无风的空间里轻轻摇曳，花蕊深处传来细微的低语。',mechanic:'偶数回合释放精神侵蚀。',attack:'花粉扩散',ego:'静默花冠',cost:15},
-{id:'hound',name:'纸面猎犬',risk:'HE',icon:'⌁',hp:72,atk:9,pe:24,res:{RED:.7,WHITE:1,BLACK:1,PALE:1.3},desc:'由层层纸页折叠而成的猎犬，撕裂时会发出翻页声。',mechanic:'若玩家本回合没有造成伤害，它会连续攻击。',attack:'纸刃撕咬',ego:'折页短刃',cost:16},
-{id:'abyss',name:'深井之眼',risk:'WAW',icon:'◉',hp:105,atk:11,pe:34,res:{RED:1.1,WHITE:1,BLACK:.6,PALE:1},desc:'井底的眼睛始终朝向观察者。凝视越久，精神压力越强。',mechanic:'每回合造成额外SP损伤；低SP时伤害提高。',attack:'深渊凝视',ego:'井底之瞳',cost:23}
+{id:'one',name:'惩戒鸟（Punishing Bird）',risk:'TETH',icon:'🐦',hp:38,atk:6,pe:12,res:{RED:1,WHITE:1,BLACK:1,PALE:1},desc:'小型鸟类异想体，会主动惩罚它认定的罪行。',mechanic:'本游戏适配机制：连续答错会强化反击。',attack:'啄击',ego:'Beak',cost:8},
+{id:'mirror',name:'老妇人（Old Lady）',risk:'TETH',icon:'👵',hp:52,atk:7,pe:16,res:{RED:1,WHITE:.8,BLACK:1.2,PALE:1},desc:'坐在轮椅上的老妇人，会因孤独与被忽视而产生反应。',mechanic:'本游戏适配机制：重复使用同类卡牌会增强反击。',attack:'衰老诅咒',ego:'Old Faith and Promise',cost:11},
+{id:'clock',name:'焦化少女（Scorched Girl）',risk:'TETH',icon:'🔥',hp:46,atk:5,pe:18,res:{RED:.8,WHITE:1,BLACK:1,PALE:1.2},desc:'被火焰包围的少女形态异想体。',mechanic:'本游戏适配机制：周期性强化行动。',attack:'爆燃',ego:'Fourth Match Flame',cost:12},
+{id:'orchid',name:'大鸟（Big Bird）',risk:'WAW',icon:'🦉',hp:68,atk:8,pe:22,res:{RED:1,WHITE:.7,BLACK:1.1,PALE:1},desc:'持有灯笼、与森林相关的巨大鸟类异想体。',mechanic:'本游戏适配机制：周期性造成精神伤害。',attack:'灯光凝视',ego:'Lamp',cost:15},
+{id:'hound',name:'小红帽雇佣兵（Little Red Riding Hooded Mercenary）',risk:'WAW',icon:'🧥',hp:72,atk:9,pe:24,res:{RED:.7,WHITE:1,BLACK:1,PALE:1.3},desc:'以童话小红帽为原型的雇佣兵，执着于追猎目标。',mechanic:'本游戏适配机制：若本回合未造成伤害，会发动连续攻击。',attack:'猎杀突击',ego:'Crimson Scar',cost:16},
+{id:'abyss',name:'憎恨女王（The Queen of Hatred）',risk:'WAW',icon:'💗',hp:105,atk:11,pe:34,res:{RED:1.1,WHITE:1,BLACK:.6,PALE:1},desc:'以魔法少女形象出现，渴望成为正义英雄。',mechanic:'本游戏适配机制：持续施加精神压力，低SP时威胁提高。',attack:'爱之审判',ego:'In the Name of Love and Hate',cost:23}
 ];
 const questions=[
 {q:'Spell the word meaning “necessary”.',a:['necessary','neccessary','necessery','necesary'],ok:0,type:'单词',level:2},
@@ -439,12 +439,12 @@ questions.push({q:"What is the English word for “苹果”？",a:["apple","ora
 {q:"Choose the clearest thesis sentence for an essay about reading.",a:["Reading is a useful habit that broadens knowledge and develops thinking.","Books are made of paper.","I bought a pen yesterday.","Some people like blue."],ok:0,type:"写作",level:3,grade:"九年级"},
 {q:"Choose the grammatically correct sentence.",a:["If I had known, I would have told you.","If I knew, I will tell you yesterday.","If I have known, I would tell you.","If I had know, I told you."],ok:0,type:"写作",level:3,grade:"九年级"});
 const newEnemies=[
-{id:'warden',name:'锈蚀守门人',risk:'HE',icon:'⛨',hp:78,atk:9,pe:25,res:{RED:.8,WHITE:1,BLACK:1.1,PALE:1},desc:'锈蚀的守门构造体仍在执行失效的封锁命令。它会将受到的冲击转化为短暂防护。',mechanic:'连续使用攻击卡会使其积累护甲；改变行动类别可以打断防护节奏。',attack:'闸门重击',ego:'锈门壁垒',cost:17,egoSlot:'armor',silhouette:['?','▧','⛨','⛨']},
-{id:'blank',name:'空白档案',risk:'TETH',icon:'▤',hp:58,atk:7,pe:19,res:{RED:1,WHITE:.7,BLACK:1.2,PALE:1},desc:'一本没有文字的档案会吸收周围记录，并将空白留在观察者的记忆中。',mechanic:'答错时额外侵蚀SP；连续正确答题可削弱它的精神压迫。',attack:'空页覆盖',ego:'无字档案',cost:13,egoSlot:'weapon',silhouette:['?','▯','▤','▤']},
-{id:'traveler',name:'逆光旅者',risk:'WAW',icon:'♙',hp:96,atk:10,pe:30,res:{RED:1,WHITE:1.2,BLACK:.8,PALE:1},desc:'一名背对光源的旅人不断走向看不见的出口。它会记住主管反复采用的行动方式。',mechanic:'连续使用同一类别卡牌会使下一次攻击增强；改变卡牌类别可打断蓄力。',attack:'逆光穿行',ego:'旅者披肩',cost:21,egoSlot:'armor',silhouette:['?','♟','♙','♙']},
-{id:'echo',name:'饥饿回声',risk:'HE',icon:'〰',hp:74,atk:8,pe:26,res:{RED:1,WHITE:1,BLACK:.7,PALE:1.2},desc:'声音在空房间里不断重复，最后变成渴望被回应的低语。',mechanic:'答错会吞噬部分能量；若连续两回合没有答错，它会暂时衰弱。',attack:'回声吞没',ego:'回响音叉',cost:18,egoSlot:'weapon',silhouette:['?','〰','∿','〰']},
-{id:'glass',name:'玻璃温室',risk:'WAW',icon:'❖',hp:102,atk:10,pe:32,res:{RED:1.2,WHITE:.7,BLACK:1,PALE:1},desc:'透明温室内部生长着不属于任何季节的植物。玻璃表面会随观察者的行动改变折射。',mechanic:'每回合轮换抗性倾向；同一伤害类型连续命中会被逐渐适应。',attack:'折射棱光',ego:'棱镜外衣',cost:22,egoSlot:'armor',silhouette:['?','◇','❖','❖']},
-{id:'train',name:'失序列车',risk:'ALEPH',icon:'▰',hp:138,atk:13,pe:42,res:{RED:.9,WHITE:1,BLACK:1,PALE:.8},desc:'一列没有轨道的列车在封闭空间中循环行驶。车厢每次经过都会带走一部分时间。',mechanic:'每第四回合蓄力发动重击；若在蓄力回合前造成伤害，可打断强化。',attack:'无轨冲撞',ego:'末班车票',cost:30,egoSlot:'weapon',silhouette:['?','▰','▰▰','▰▰']}
+{id:'warden',name:'贪婪王（The King of Greed）',risk:'WAW',icon:'👑',hp:78,atk:9,pe:25,res:{RED:.8,WHITE:1,BLACK:1.1,PALE:1},desc:'与贪婪和吞噬意象相关的童话王者。',mechanic:'本游戏适配机制：连续攻击会使其积累防护。',attack:'黄金冲击',ego:'Gold Rush',cost:17,egoSlot:'weapon',silhouette:['?','▧','👑','👑']},
+{id:'blank',name:'绝望骑士（The Knight of Despair）',risk:'WAW',icon:'🛡️',hp:58,atk:7,pe:19,res:{RED:1,WHITE:.7,BLACK:1.2,PALE:1},desc:'与绝望、守护和誓言有关的骑士形态异想体。',mechanic:'本游戏适配机制：答错会额外损伤SP。',attack:'绝望斩击',ego:'The Sword Sharpened with Tears',cost:13,egoSlot:'weapon',silhouette:['?','▯','🛡️','🛡️']},
+{id:'traveler',name:'微笑尸山（Mountain of Smiling Bodies）',risk:'ALEPH',icon:'☠️',hp:96,atk:10,pe:30,res:{RED:1,WHITE:1.2,BLACK:.8,PALE:1},desc:'由大量尸体聚合而成，会通过吞噬继续扩大自身。',mechanic:'本游戏适配机制：重复采用同类行动会使其攻击增强。',attack:'尸山吞噬',ego:'Smile',cost:21,egoSlot:'armor',silhouette:['?','♟','☠️','☠️']},
+{id:'echo',name:'一罪与百善（One Sin and Hundreds of Good Deeds）',risk:'ZAYIN',icon:'✝️',hp:74,atk:8,pe:26,res:{RED:1,WHITE:1,BLACK:.7,PALE:1.2},desc:'十字架上的人形异想体，象征罪与救赎。',mechanic:'本游戏适配机制：答错会损失能量；稳定答题可削弱其压迫。',attack:'罪之回响',ego:'Penitence',cost:18,egoSlot:'weapon',silhouette:['?','✝️','✝️','✝️']},
+{id:'glass',name:'空无（Nothing There）',risk:'ALEPH',icon:'🧬',hp:102,atk:10,pe:32,res:{RED:1.2,WHITE:.7,BLACK:1,PALE:1},desc:'极度危险的拟态型异想体，会模仿人类形态与行为。',mechanic:'本游戏适配机制：逐步适应重复的伤害类型。',attack:'拟态撕裂',ego:'Mimicry',cost:22,egoSlot:'armor',silhouette:['?','◇','🧬','🧬']},
+{id:'train',name:'寂静交响曲（The Silent Orchestra）',risk:'ALEPH',icon:'🎼',hp:138,atk:13,pe:42,res:{RED:.9,WHITE:1,BLACK:1,PALE:.8},desc:'与音乐和演奏相关的异想体，能够将空间卷入危险演出。',mechanic:'本游戏适配机制：周期性蓄力发动重击，可通过攻击打断。',attack:'终曲',ego:'Da Capo',cost:30,egoSlot:'weapon',silhouette:['?','▰','🎼','🎼']}
 ];
 enemies.push(...newEnemies);
 const baseSilhouettes={one:['?','◌','◍','◉'],mirror:['?','▯','▧','▧'],clock:['?','◷','◴','◷'],orchid:['?','✿','❀','✿'],hound:['?','⌁','⌇','⌁'],abyss:['?','◉','⊙','◉']};
@@ -874,6 +874,7 @@ if(x.mode==='listen')studySpeak();
  enemies.splice(0,enemies.length,...roster);
  egos.splice(2,egos.length-2);
  for(const e of enemies)egos.push({id:'ego_'+e.id,name:e.ego,slot:e.egoSlot,cost:e.cost,desc:(e.ego.startsWith('本游戏适配')?'本游戏适配装备；':'原作对应E.G.O.：')+e.name+'。战斗属性为本游戏适配。'});
+ const army= enemies.find(e=>e.id==='a79'); if(army)army.risk='ZAYIN / ALEPH';
  const valid=new Set(enemies.map(e=>e.id));
  state.found=(state.found||[]).filter(id=>valid.has(id));
  state.unlocked=(state.unlocked||[]).filter(id=>valid.has(id));
