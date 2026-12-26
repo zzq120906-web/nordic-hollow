@@ -897,11 +897,19 @@ if(x.mode==='listen')studySpeak();
  const validGear=new Set(egos.map(e=>e.id));
  state.inventory=(state.inventory||[]).filter(id=>validGear.has(id));
  for(const slot of ['weapon','armor','charm'])if(state.equipped[slot]&&!validGear.has(state.equipped[slot]))state.equipped[slot]=null;
+ window.startEncounterFromSelection=function(id){
+  try{closeModal();if(typeof chooseEnemy!=='function')throw new Error('找不到对局启动函数');chooseEnemy(id)}catch(err){console.error('启动对局失败',err)}
+  if(state.fight&&state.fight.enemy===id){
+   document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x.id==='battle'));
+   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab==='battle'));
+   try{renderBattle();renderTop();save()}catch(err){console.error('战斗界面刷新失败',err);const target=document.querySelector('#battleContent');if(target)target.innerHTML='<div class="panel"><h2>对局已建立</h2><p>战斗界面刷新时出现问题，请点击下方按钮重新载入界面。</p><button class="btn primary" onclick="renderBattle()">重新载入对局</button></div>'}
+  }else{modal('<div class="eyebrow">系统提示</div><h2>未能建立对局</h2><p>目标编号无效或初始化失败，请重新选择。</p><button class="btn primary" onclick="closeModal();newDraw()">重新选择目标</button>')}
+ };
  newDraw=function(){
   if(state.fight){go('battle');return}
   const picks=[];
   while(picks.length<3){const e=enemies[Math.floor(Math.random()*enemies.length)];if(!picks.some(x=>x.id===e.id))picks.push(e)}
-  modal('<div class="eyebrow">UNKNOWN CONTAINMENT SIGNALS</div><h2>检测到三个未知目标</h2><p class="muted small">目标来自《脑叶公司》正式异想体名录。选择后才会揭示身份与危险等级；战斗数值为本游戏适配。</p><div class="grid">'+picks.map((e,i)=>'<button class="choice" onclick="chooseEnemy(\''+e.id+'\')"><div class="eyebrow">UNKNOWN / '+(i+1)+'</div><h3>未知收容目标</h3><p class="small muted">等待识别</p></button>').join('')+'</div><div class="actionbar"><button class="btn" onclick="closeModal()">取消</button></div>');
+  modal('<div class="eyebrow">异想体收容信号</div><h2>检测到三个未知目标</h2><p class="muted small">目标来自《脑叶公司》正式名录。请选择一个进行首次接触。选择前不会显示名称、危险等级或能力；战斗数值为本游戏适配。</p><div class="grid">'+picks.map((e,i)=>'<button type="button" class="choice" data-target-id="'+e.id+'" onclick="startEncounterFromSelection(this.dataset.targetId)"><div class="eyebrow">待确认目标 '+(i+1)+'</div><h3>未知收容目标</h3><p class="small muted">点击选择并进入对局</p></button>').join('')+'</div><div class="actionbar"><button type="button" class="btn" onclick="closeModal()">取消选择</button></div>');
  };
  const priorTop=renderTop;
  renderTop=function(){priorTop();const n=document.querySelector('#homeStats');if(n&&!n.querySelector('[data-roster-count]'))n.insertAdjacentHTML('beforeend','<div class="resource" data-roster-count>正式异想体 <b>85</b></div>')};
