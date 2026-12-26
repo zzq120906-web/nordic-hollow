@@ -91,7 +91,7 @@ function extractEgo(id){let e=enemies.find(x=>x.id===id),item=egos.find(x=>x.id=
 const modules=['单词','短语','语法','听力','阅读','写作'];function renderStudy(){$('#studyGrid').innerHTML=['小学','七年级','八年级','九年级'].map((g,i)=>'<div class="panel"><div class="eyebrow">GRADE '+(i||'PRIMARY')+'</div><h3>'+g+'</h3><div class="actionbar">'+modules.map(m=>'<button class="btn" onclick="practice(\''+g+'\',\''+m+'\')">'+m+'</button>').join('')+'</div></div>').join('')}
 function practice(g,m){let q=questions.filter(x=>m==='单词'?x.type==='单词':m==='短语'?x.type==='短语':m==='语法'?x.type==='语法':true);let x=q[Math.floor(Math.random()*q.length)];$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+m+'</div><h3>'+x.q+'</h3><div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\''+g+'\',\''+m+'\','+i+','+x.ok+',this)">'+a+'</button>').join('')+'</div><div id="studyFeedback" class="small muted" style="margin-top:12px">完成练习以记录掌握进度。</div>'}
 function studyAnswer(g,m,i,ok,el){let good=i===ok;$$('#studyPractice .answer').forEach(b=>b.disabled=true);el.classList.add(good?'correct':'wrong');let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);if(good){state.rp+=1;$('#studyFeedback').textContent='回答正确。研究点 +1；该模块掌握记录已更新。'}else $('#studyFeedback').textContent='回答错误。正确答案：'+questions.find(x=>x.a[i]===x.a[ok])?.a[ok]+'。建议复习后再练习。';save()}
-renderTop();go(\'home\');
+renderTop();go('home');
 </script>
 <script>
 /* 0.2 integrated rules and learning expansion */
