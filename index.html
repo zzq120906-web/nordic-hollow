@@ -467,6 +467,8 @@ const priorGetCard=getCard;
 getCard=function(id){return newRewards.find(x=>x.id===id)||priorGetCard(id)};
 function gradeCap(g){return g==='小学'?1:g==='七年级'?2:g==='八年级'?2:3}
 function poolFor(g,m){let cap=Math.min(learningLevel(),gradeCap(g));let p=questions.filter(x=>x.grade===g&&x.type===m&&x.level<=cap);if(!p.length)p=questions.filter(x=>x.grade===g&&x.level<=cap);return p}
+function gradeCap(g){return g==='小学'?1:g==='七年级'?2:g==='八年级'?2:3}
+function poolFor(g,m){let cap=Math.min(learningLevel(),gradeCap(g));return questions.filter(x=>x.grade===g&&x.type===m&&x.level<=cap)}
 practice=function(g,m){
 window.currentChapter=null;let p=poolFor(g,m);if(!p.length)p=questions.filter(x=>x.level<=Math.min(learningLevel(),gradeCap(g)));
 let x=p[Math.floor(Math.random()*p.length)];window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;
