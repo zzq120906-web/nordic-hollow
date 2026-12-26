@@ -389,4 +389,272 @@ renderDeck();
 })();
 </script>
 
+
+<script>
+(function(){
+questions.push({q:"What is the English word for “苹果”？",a:["apple","orange","banana","grape"],ok:0,type:"单词",level:1,grade:"小学"},
+{q:"Choose the correct spelling.",a:["school","scool","shcool","scholl"],ok:0,type:"单词",level:1,grade:"小学"},
+{q:"“起床”用英语怎么说？",a:["get up","go out","sit down","come in"],ok:0,type:"短语",level:1,grade:"小学"},
+{q:"Choose the phrase meaning “看起来像”.",a:["look like","look after","look for","look at"],ok:0,type:"短语",level:1,grade:"小学"},
+{q:"My sister ___ a student.",a:["am","is","are","be"],ok:1,type:"语法",level:1,grade:"小学"},
+{q:"There ___ a cat under the desk.",a:["is","are","am","be"],ok:0,type:"语法",level:1,grade:"小学"},
+{q:"Listen and choose the sentence.",a:["I like music.","I make music.","I listen to music.","I play music."],ok:0,type:"听力",level:1,grade:"小学",...{"mode":"listen","say":"I like music."}},
+{q:"Listen. What time is it?",a:["Seven.","Eleven.","Seventeen.","Twenty."],ok:1,type:"听力",level:1,grade:"小学",...{"mode":"listen","say":"It is eleven o'clock."}},
+{q:"Read: “Amy has a blue bag. Her pencil case is in it.” What color is Amy's bag?",a:["Red.","Blue.","Green.","Black."],ok:1,type:"阅读",level:1,grade:"小学",...{"passage":"Amy has a blue bag. Her pencil case is in it."}},
+{q:"Read: “It is Sunday. Jack visits his grandma.” Who does Jack visit?",a:["His teacher.","His friend.","His grandma.","His uncle."],ok:2,type:"阅读",level:1,grade:"小学",...{"passage":"It is Sunday. Jack visits his grandma."}},
+{q:"Complete: “My name ___ Li Hua.”",a:["am","is","are","be"],ok:1,type:"写作",level:1,grade:"小学"},
+{q:"Write the English word for “猫”.",a:["cat"],ok:0,type:"写作",level:1,grade:"小学",...{"mode":"input","answer":"cat"}},
+{q:"Choose the word meaning “安静的”.",a:["quiet","quick","quite","queen"],ok:0,type:"单词",level:2,grade:"七年级"},
+{q:"Which word means “决定”？",a:["discussion","decision","direction","description"],ok:1,type:"单词",level:2,grade:"七年级"},
+{q:"“照顾”对应哪个短语？",a:["look up","look after","look into","look through"],ok:1,type:"短语",level:2,grade:"七年级"},
+{q:"Choose: We should ___ the lights when we leave.",a:["turn off","turn on","turn up","turn into"],ok:0,type:"短语",level:2,grade:"七年级"},
+{q:"There ___ some milk in the bottle.",a:["are","is","be","were"],ok:1,type:"语法",level:2,grade:"七年级"},
+{q:"My parents ___ TV when I got home.",a:["watch","watched","were watching","are watching"],ok:2,type:"语法",level:2,grade:"七年级"},
+{q:"Listen and choose what the speaker plans to do.",a:["Visit a museum.","Play football.","Do homework.","Go shopping."],ok:0,type:"听力",level:2,grade:"七年级",...{"mode":"listen","say":"I am going to visit the museum this Saturday."}},
+{q:"Listen and choose the correct detail.",a:["The train leaves at eight.","The train leaves at nine.","The bus leaves at eight.","The bus leaves at nine."],ok:1,type:"听力",level:2,grade:"七年级",...{"mode":"listen","say":"The train to Beijing leaves at nine."}},
+{q:"Read: “Lily practices the piano for half an hour every evening.” How long does she practice?",a:["15 minutes.","30 minutes.","45 minutes.","One hour."],ok:1,type:"阅读",level:2,grade:"七年级",...{"passage":"Lily practices the piano for half an hour every evening."}},
+{q:"Read: “The school library is closed on Sundays.” When is it closed?",a:["Mondays.","Fridays.","Saturdays.","Sundays."],ok:3,type:"阅读",level:2,grade:"七年级",...{"passage":"The school library is closed on Sundays."}},
+{q:"Choose the best topic sentence for a paragraph about exercise.",a:["Exercise is important for our health.","Yesterday was rainy.","My favorite color is blue.","There are five books."],ok:0,type:"写作",level:2,grade:"七年级"},
+{q:"Complete the sentence: “I enjoy ___ books.”",a:["read","reads","reading","to reading"],ok:2,type:"写作",level:2,grade:"七年级"},
+{q:"Choose the word meaning “建议”.",a:["advice","advise","advertise","advance"],ok:0,type:"单词",level:2,grade:"八年级"},
+{q:"Which word means “成功地；顺利地”？",a:["success","successful","successfully","succeed"],ok:2,type:"单词",level:2,grade:"八年级"},
+{q:"“习惯于做某事”是？",a:["used to do","be used to doing","use to doing","be used do"],ok:1,type:"短语",level:2,grade:"八年级"},
+{q:"Choose: We should ___ a solution to the problem.",a:["come up with","come across","come out","come over"],ok:0,type:"短语",level:2,grade:"八年级"},
+{q:"I have lived in Shenyang ___ 2018.",a:["for","since","during","from"],ok:1,type:"语法",level:2,grade:"八年级"},
+{q:"The classroom ___ every afternoon.",a:["cleans","cleaned","is cleaned","is cleaning"],ok:2,type:"语法",level:2,grade:"八年级"},
+{q:"Listen and choose the speaker's opinion.",a:["The plan is too expensive.","The plan is useful.","The plan is impossible.","The plan is boring."],ok:1,type:"听力",level:2,grade:"八年级",...{"mode":"listen","say":"I think the plan is useful because it saves both time and money."}},
+{q:"Listen and choose the reason for being late.",a:["Heavy traffic.","Bad weather.","A broken bicycle.","Missing the bus."],ok:0,type:"听力",level:2,grade:"八年级",...{"mode":"listen","say":"I was late because there was heavy traffic on the road."}},
+{q:"Read: “Many students use reusable bottles to reduce plastic waste.” Why do they use them?",a:["To save money only.","To reduce plastic waste.","To carry more books.","To keep drinks hot."],ok:1,type:"阅读",level:2,grade:"八年级",...{"passage":"Many students use reusable bottles to reduce plastic waste."}},
+{q:"Read: “Although the experiment failed twice, the team did not give up.” What can we learn?",a:["They stopped immediately.","They kept trying.","They changed the team.","They never did experiments."],ok:1,type:"阅读",level:2,grade:"八年级",...{"passage":"Although the experiment failed twice, the team did not give up."}},
+{q:"Choose the best linking word: “It was raining, ___ we still went hiking.”",a:["because","although","but","so that"],ok:2,type:"写作",level:2,grade:"八年级"},
+{q:"Choose the most suitable ending for an informal letter.",a:["Yours sincerely,","Best wishes,","To whom it may concern,","Dear Sir or Madam,"],ok:1,type:"写作",level:2,grade:"八年级"},
+{q:"Choose the word closest in meaning to “reduce”.",a:["increase","decrease","discover","produce"],ok:1,type:"单词",level:3,grade:"九年级"},
+{q:"Which word means “责任；职责”？",a:["response","resource","responsibility","relationship"],ok:2,type:"单词",level:3,grade:"九年级"},
+{q:"“对……有影响”是？",a:["have an effect on","make a decision","take pride in","pay attention to"],ok:0,type:"短语",level:3,grade:"九年级"},
+{q:"Choose: The project was carried ___ by local volunteers.",a:["out","on","off","away"],ok:0,type:"短语",level:3,grade:"九年级"},
+{q:"Not until the teacher came ___ the students stop talking.",a:["do","did","have","were"],ok:1,type:"语法",level:3,grade:"九年级"},
+{q:"The teacher asked me where ___.",a:["did I live","I lived","do I live","am I living"],ok:1,type:"语法",level:3,grade:"九年级"},
+{q:"Listen and choose the main purpose of the talk.",a:["To introduce a school club.","To explain a science project.","To advertise a sports event.","To report a traffic problem."],ok:1,type:"听力",level:3,grade:"九年级",...{"mode":"listen","say":"Today I will explain our science project, including its purpose, the materials we used, and what we learned from the results."}},
+{q:"Listen and choose what the woman suggests.",a:["Postpone the meeting.","Cancel the meeting.","Move the meeting online.","Invite more people."],ok:2,type:"听力",level:3,grade:"九年级",...{"mode":"listen","say":"Since several people cannot arrive on time, I suggest moving the meeting online."}},
+{q:"Read: “Technology can improve access to education, but it cannot replace the guidance of a good teacher.” What is the writer's view?",a:["Technology should be avoided.","Teachers are no longer needed.","Technology is helpful but has limits.","Online learning is always better."],ok:2,type:"阅读",level:3,grade:"九年级",...{"passage":"Technology can improve access to education, but it cannot replace the guidance of a good teacher."}},
+{q:"Read: “The city planted trees along busy roads. Two years later, air quality had improved in several neighborhoods.” What does the passage mainly describe?",a:["A traffic accident.","A local environmental project.","A new shopping center.","A school competition."],ok:1,type:"阅读",level:3,grade:"九年级",...{"passage":"The city planted trees along busy roads. Two years later, air quality had improved in several neighborhoods."}},
+{q:"Choose the clearest thesis sentence for an essay about reading.",a:["Reading is a useful habit that broadens knowledge and develops thinking.","Books are made of paper.","I bought a pen yesterday.","Some people like blue."],ok:0,type:"写作",level:3,grade:"九年级"},
+{q:"Choose the grammatically correct sentence.",a:["If I had known, I would have told you.","If I knew, I will tell you yesterday.","If I have known, I would tell you.","If I had know, I told you."],ok:0,type:"写作",level:3,grade:"九年级"});
+const newEnemies=[
+{id:'warden',name:'锈蚀守门人',risk:'HE',icon:'⛨',hp:78,atk:9,pe:25,res:{RED:.8,WHITE:1,BLACK:1.1,PALE:1},desc:'锈蚀的守门构造体仍在执行失效的封锁命令。它会将受到的冲击转化为短暂防护。',mechanic:'连续使用攻击卡会使其积累护甲；改变行动类别可以打断防护节奏。',attack:'闸门重击',ego:'锈门壁垒',cost:17,egoSlot:'armor',silhouette:['?','▧','⛨','⛨']},
+{id:'blank',name:'空白档案',risk:'TETH',icon:'▤',hp:58,atk:7,pe:19,res:{RED:1,WHITE:.7,BLACK:1.2,PALE:1},desc:'一本没有文字的档案会吸收周围记录，并将空白留在观察者的记忆中。',mechanic:'答错时额外侵蚀SP；连续正确答题可削弱它的精神压迫。',attack:'空页覆盖',ego:'无字档案',cost:13,egoSlot:'weapon',silhouette:['?','▯','▤','▤']},
+{id:'traveler',name:'逆光旅者',risk:'WAW',icon:'♙',hp:96,atk:10,pe:30,res:{RED:1,WHITE:1.2,BLACK:.8,PALE:1},desc:'一名背对光源的旅人不断走向看不见的出口。它会记住主管反复采用的行动方式。',mechanic:'连续使用同一类别卡牌会使下一次攻击增强；改变卡牌类别可打断蓄力。',attack:'逆光穿行',ego:'旅者披肩',cost:21,egoSlot:'armor',silhouette:['?','♟','♙','♙']},
+{id:'echo',name:'饥饿回声',risk:'HE',icon:'〰',hp:74,atk:8,pe:26,res:{RED:1,WHITE:1,BLACK:.7,PALE:1.2},desc:'声音在空房间里不断重复，最后变成渴望被回应的低语。',mechanic:'答错会吞噬部分能量；若连续两回合没有答错，它会暂时衰弱。',attack:'回声吞没',ego:'回响音叉',cost:18,egoSlot:'weapon',silhouette:['?','〰','∿','〰']},
+{id:'glass',name:'玻璃温室',risk:'WAW',icon:'❖',hp:102,atk:10,pe:32,res:{RED:1.2,WHITE:.7,BLACK:1,PALE:1},desc:'透明温室内部生长着不属于任何季节的植物。玻璃表面会随观察者的行动改变折射。',mechanic:'每回合轮换抗性倾向；同一伤害类型连续命中会被逐渐适应。',attack:'折射棱光',ego:'棱镜外衣',cost:22,egoSlot:'armor',silhouette:['?','◇','❖','❖']},
+{id:'train',name:'失序列车',risk:'ALEPH',icon:'▰',hp:138,atk:13,pe:42,res:{RED:.9,WHITE:1,BLACK:1,PALE:.8},desc:'一列没有轨道的列车在封闭空间中循环行驶。车厢每次经过都会带走一部分时间。',mechanic:'每第四回合蓄力发动重击；若在蓄力回合前造成伤害，可打断强化。',attack:'无轨冲撞',ego:'末班车票',cost:30,egoSlot:'weapon',silhouette:['?','▰','▰▰','▰▰']}
+];
+enemies.push(...newEnemies);
+const baseSilhouettes={one:['?','◌','◍','◉'],mirror:['?','▯','▧','▧'],clock:['?','◷','◴','◷'],orchid:['?','✿','❀','✿'],hound:['?','⌁','⌇','⌁'],abyss:['?','◉','⊙','◉']};
+enemies.forEach(e=>{if(!e.silhouette)e.silhouette=baseSilhouettes[e.id]||['?','◌','◍',e.icon]});
+egos.find(x=>x.id==='ego_orchid').slot='armor';
+egos.find(x=>x.id==='ego_abyss').desc+=' 能量上限+1，BLACK伤害提高20%。';
+egos.find(x=>x.id==='ego_mirror').desc+=' 受到攻击时额外减免2点伤害。';
+egos.push(...newEnemies.map(e=>({id:'ego_'+e.id,name:e.ego,slot:e.egoSlot,cost:e.cost,desc:e.desc+' 专属效果：'+e.mechanic})));
+const newRewards=[
+{id:'echo_warden',name:'封锁指令',type:'防御',cost:1,block:12,limit:1,question:'语法',desc:'获得12点防御。'},
+{id:'echo_blank',name:'空白复写',type:'研究',cost:1,research:5,limit:1,question:'阅读',desc:'获得5研究点。'},
+{id:'echo_traveler',name:'逆光步伐',type:'攻击',cost:2,damage:18,damageType:'PALE',limit:1,question:'翻译',desc:'造成18点PALE伤害。'},
+{id:'echo_echo',name:'回声捕获',type:'特殊',cost:0,energy:1,draw:1,limit:1,question:'听力',desc:'恢复1点能量并抽1张卡。'},
+{id:'echo_glass',name:'棱镜折射',type:'攻击',cost:1,damage:12,damageType:'WHITE',limit:1,question:'单词',desc:'造成12点WHITE伤害。'},
+{id:'echo_train',name:'末班余音',type:'攻击',cost:2,damage:24,damageType:'RED',pe:2,limit:1,question:'写作',desc:'造成24点RED伤害并额外提取2 PE。'}
+];
+const priorAllCards=allCards;
+allCards=function(){return [...priorAllCards(),...newRewards.filter(x=>state.owned.includes(x.id))]};
+const priorGetCard=getCard;
+getCard=function(id){return newRewards.find(x=>x.id===id)||priorGetCard(id)};
+function gradeCap(g){return g==='小学'?1:g==='七年级'?2:g==='八年级'?2:3}
+function poolFor(g,m){let cap=Math.min(learningLevel(),gradeCap(g));let p=questions.filter(x=>x.grade===g&&x.type===m&&x.level<=cap);if(!p.length)p=questions.filter(x=>x.grade===g&&x.level<=cap);return p}
+practice=function(g,m){
+window.currentChapter=null;let p=poolFor(g,m);if(!p.length)p=questions.filter(x=>x.level<=Math.min(learningLevel(),gradeCap(g)));
+let x=p[Math.floor(Math.random()*p.length)];window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;
+let passage=x.passage?'<div class="notice">'+escapeHtml(x.passage)+'</div>':'';
+let body=x.mode==='input'?'<input id="studyTyped" placeholder="输入英文答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\''+g+'\',\''+m+'\')">提交答案</button>':'<div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\''+g+'\',\''+m+'\','+i+','+x.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>';
+$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+m+'</div>'+passage+'<h3>'+escapeHtml(x.q)+'</h3>'+body+(x.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted" style="margin-top:12px">正确完成练习后才计入掌握进度。</div>';
+if(x.mode==='listen')studySpeak();
+};
+window.practiceChapter=function(g,ch){
+window.currentChapter=g+'_'+ch;let p=questions.filter(x=>x.grade===g&&x.level<=Math.min(learningLevel(),gradeCap(g)));
+if(!p.length)p=questions.filter(x=>x.grade===g);let x=p[Math.floor(Math.random()*p.length)],m=x.type;
+window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;
+let passage=x.passage?'<div class="notice">'+escapeHtml(x.passage)+'</div>':'';
+let body=x.mode==='input'?'<input id="studyTyped" placeholder="输入英文答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\''+g+'\',\''+m+'\')">提交答案</button>':'<div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\''+g+'\',\''+m+'\','+i+','+x.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>';
+$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+ch+' / '+m+'</div>'+passage+'<h3>'+escapeHtml(x.q)+'</h3>'+body+(x.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted">章节掌握度只在答对后增加。</div>';
+if(x.mode==='listen')studySpeak();
+};
+studyAnswer=function(g,m,i,ok,el){let good=i===ok;$('#studyPractice .answer').forEach(b=>b.disabled=true);if(el)el.classList.add(good?'correct':'wrong');studyRecord(g,m,good)};
+window.studyTypedAnswer=function(g,m){let q=window.studyQuestion,v=($('#studyTyped')?.value||'').trim().toLowerCase().replace(/[.!?]+$/,'');let a=(q.answer||'').trim().toLowerCase().replace(/[.!?]+$/,'');studyRecord(g,m,v===a)};
+window.studySpeak=function(){let q=window.studyQuestion;if(q&&q.say&&'speechSynthesis'in window){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(q.say);u.lang='en-US';u.rate=.86;speechSynthesis.speak(u)}};
+studyRecord=function(g,m,good){
+let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);
+if(good){state.rp+=1;if(window.currentChapter){state.chapterMastery=state.chapterMastery||{};state.chapterMastery[window.currentChapter]=(state.chapterMastery[window.currentChapter]||0)+1}if(window.unlockLearningCards)window.unlockLearningCards();$('#studyFeedback').textContent='回答正确，研究点 +1，掌握进度已记录。'}
+else $('#studyFeedback').textContent='回答错误。正确答案：'+(window.studyQuestion.mode==='input'?window.studyQuestion.answer:window.studyQuestion.a[window.studyQuestion.ok]);
+save();renderStudy();
+};
+renderArchive=function(){
+$('#archiveList').innerHTML=enemies.filter(e=>state.found.includes(e.id)).map(e=>{
+let r=state.research[e.id]||0,stage=r>=16?3:r>=12?2:r>=8?2:r>=3?1:0;
+let names=['首次遭遇','初步研究','深入研究','完整研究'];
+return '<div class="item"><div class="itemhead"><strong>'+e.name+'</strong><span class="tag">'+(r>=8?e.risk:'危险等级未解锁')+'</span></div><div class="portrait">'+e.silhouette[stage]+'</div><p class="small muted">'+(r>=3?e.desc:'轮廓与描述尚未解锁。继续遭遇积累研究点。')+'</p><div class="small">研究阶段：'+names[stage]+' · '+r+'/16</div><div class="progress"><i style="width:'+Math.min(100,r/16*100)+'%"></i></div>'+(r>=8?'<p class="small">特殊机制：'+e.mechanic+'</p>':'')+(r>=12?'<p class="small">攻击行为：'+e.attack+'</p>':'')+(r>=16?'<p class="small">抗性：RED '+e.res.RED+' / WHITE '+e.res.WHITE+' / BLACK '+e.res.BLACK+' / PALE '+e.res.PALE+' · PE上限 '+e.pe+'</p>':'')+'</div>';
+}).join('')||'<div class="empty">尚未发现异想体。开始随机遭遇以建立档案。</div>';
+};
+const priorFinish=finish;
+finish=function(win){
+let f=state.fight;
+if(win&&f){
+let reward=newRewards.find(x=>x.id==='echo_'+f.enemy);
+if(reward&&!state.owned.includes(reward.id)){state.owned.push(reward.id);log('击败奖励：解锁特殊卡牌「'+reward.name+'」。')}
+let charm={mirror:{id:'charm_mirror',name:'镜面碎片'},clock:{id:'charm_clock',name:'停摆齿轮'},orchid:{id:'charm_orchid',name:'静默花瓣'},echo:{id:'charm_echo',name:'回声耳坠'},glass:{id:'charm_glass',name:'棱镜坠饰'}}[f.enemy];
+if(charm&&Math.random()<.12&&!state.inventory.includes(charm.id)&&!Object.values(state.equipped).includes(charm.id)){state.inventory.push(charm.id);log('低概率饰品掉落：'+charm.name+'。')}
+}
+priorFinish(win);save();renderDeck();
+};
+window.extraCharms=[
+{id:'charm_echo',name:'回声耳坠',slot:'charm',desc:'每场战斗第一次答错时，减少2点SP损失。'},
+{id:'charm_glass',name:'棱镜坠饰',slot:'charm',desc:'每回合第一次受到攻击时额外减免1点伤害。'}
+];
+const charmItems=[
+{id:'charm_mirror',name:'镜面碎片',slot:'charm',desc:'每场战斗首次答错时，返还1点能量。'},
+{id:'charm_clock',name:'停摆齿轮',slot:'charm',desc:'每三回合额外恢复1点能量。'},
+{id:'charm_orchid',name:'静默花瓣',slot:'charm',desc:'精神崩溃时减少生命损失。'},
+...window.extraCharms
+];
+renderGear=function(){
+let slots=['weapon','armor','charm'];
+$('#gearContent').innerHTML=slots.map(s=>{
+let items=(s==='charm'?charmItems:egos).filter(x=>x.slot===s&&(x.id.startsWith('starter')||state.inventory.includes(x.id)));
+let current=items.find(x=>x.id===state.equipped[s]);
+return '<div class="panel"><h3>'+({weapon:'武器',armor:'防具',charm:'饰品'}[s])+'</h3><div class="itemhead"><strong>'+(current?current.name:'未装备')+'</strong><span class="tag">当前装备</span></div><div class="actionbar">'+items.map(x=>'<button class="btn" onclick="equip(\''+s+'\',\''+x.id+'\')">'+x.name+'</button>').join('')+'</div>'+items.map(x=>'<p class="small muted">'+x.desc+'</p>').join('')+'</div>';
+}).join('')+'<div class="panel"><h3>仓库</h3><p class="small muted">'+(state.inventory.map(id=>egos.find(x=>x.id===id)?.name||charmItems.find(x=>x.id===id)?.name||id).join('、')||'暂无物品')+'</p></div>';
+};
+equip=function(slot,id){
+let source=slot==='charm'?charmItems:egos,item=source.find(x=>x.id===id);
+if(!item||item.slot!==slot)return;
+let old=state.equipped[slot];if(old&&!old.startsWith('starter'))state.inventory.push(old);
+state.inventory=state.inventory.filter(x=>x!==id);state.equipped[slot]=id;save();renderGear();
+};
+renderExtract=function(){
+$('#extractList').innerHTML=enemies.filter(e=>state.found.includes(e.id)).map(e=>{
+let r=state.research[e.id]||0,item=egos.find(x=>x.id==='ego_'+e.id),have=state.inventory.includes(item.id)||Object.values(state.equipped).includes(item.id);
+return '<div class="item"><div class="itemhead"><strong>'+item.name+'</strong><span class="tag">'+(r>=16?'已解锁提取':'研究未完成')+'</span></div><p class="small muted">'+e.name+' · '+(item.slot==='armor'?'防具':'武器')+' · 需要 '+e.cost+' PE · 研究 '+r+'/16</p><p class="small muted">'+item.desc+'</p><button class="btn '+(r>=16?'primary':'')+'" '+(r<16||state.pe<e.cost||have?'disabled':'')+' onclick="extractEgo(\''+e.id+'\')">'+(have?'已拥有':r>=16?'消耗 '+e.cost+' PE 提取':'研究完成后解锁')+'</button></div>';
+}).join('')||'<div class="empty">尚无已发现的异想体。</div>';
+};
+extractEgo=function(id){
+let e=enemies.find(x=>x.id===id),item=egos.find(x=>x.id==='ego_'+id);
+if(!e||!item||(state.research[id]||0)<16||state.pe<e.cost)return;
+if(state.inventory.includes(item.id)||Object.values(state.equipped).includes(item.id))return;
+state.pe-=e.cost;state.inventory.push(item.id);save();renderExtract();
+};
+const priorApplyCard=applyCard;
+applyCard=function(c){
+let f=state.fight,copy={...c},w=state.equipped.weapon;
+if(copy.damage&&w==='ego_one'&&!f.weaponProc){copy.damage+=4;f.weaponProc=true;log('孤鸟之喙：本场首次攻击额外造成4点伤害。')}
+if(copy.damage&&w==='ego_hound'&&f.damageDone===0)copy.damage+=4;
+if(copy.damage&&w==='ego_abyss'&&copy.damageType==='BLACK')copy.damage=Math.round(copy.damage*1.2);
+if(copy.damage&&w==='ego_echo'&&f.lastType!==copy.type)copy.damage+=3;
+priorApplyCard(copy);
+if(w==='ego_clock'&&copy.cost===0)f.energy=Math.min(state.maxEnergy,f.energy+1);
+if(w==='ego_blank'&&copy.research)state.rp+=2;
+};
+function armorValue(){
+let a=state.equipped.armor,v=a==='starter_suit'?1:0;
+if(a==='ego_mirror')v+=2;if(a==='ego_orchid')v+=1;if(a==='ego_warden')v+=3;
+if(a==='ego_traveler')v+=1;if(a==='ego_glass')v+=2;
+if(a==='ego_glass'&&state.fight&&state.fight.turn%2===0)v+=1;
+return v;
+}
+function warningText(e,counter){
+let m={
+one:'目标收拢翅膀，随后猛然俯冲。',mirror:'镜面中的倒影先于本体抬起手臂。',clock:'周围刻度快速跳动，空间开始迟滞。',
+orchid:'花瓣向内闭合，细微粉尘开始扩散。',hound:'纸页折叠声骤然加快，目标压低身体。',
+abyss:'井底的视线锁定观察者，周围光线收缩。',warden:'锈蚀闸门开始抬升，沉重结构正在蓄力。',
+blank:'空白纸页无声翻动，周围文字逐渐消失。',traveler:'逆光中的身影停下脚步，随后开始靠近。',
+echo:'房间内出现重复回声，声音逐渐聚集。',glass:'温室表面折射方向改变，光线向一点汇聚。',
+train:'远处传来逐渐增强的震动，地面开始颤动。'
+};
+return (counter?'反击预兆：':'行动预兆：')+(m[e.id]||'目标正在改变姿态，准备行动。');
+}
+function resolveAttack(counter,extra,done){
+let f=state.fight;if(!f||f.over){if(done)done();return}
+let e=enemies.find(x=>x.id===f.enemy);f.resolving=true;f.warning=warningText(e,counter);renderBattle();
+setTimeout(()=>{
+if(!state.fight||state.fight!==f)return;
+let dmg=e.atk+(counter?2:0)+extra;
+if(e.id==='one'&&f.wrong>=2)dmg+=3;
+if(e.id==='traveler'&&f.lastType&&f.lastType===f.previousType)dmg+=4;
+if(e.id==='train'&&f.turn%4===0)dmg=Math.round(dmg*1.7);
+if(f.enemyWeak){dmg=Math.max(1,dmg-3);f.enemyWeak=0}
+let armor=armorValue();
+if(state.equipped.charm==='charm_glass'&&!f.charmGuardUsed){armor++;f.charmGuardUsed=true}
+let dealt=Math.max(0,dmg-armor-f.block);f.block=Math.max(0,f.block-dealt);state.hp-=dealt;
+let mental=e.id==='orchid'&&f.turn%2===0?4:0;
+if(e.id==='abyss')mental+=state.sp<15?5:3;
+if(e.id==='blank'&&counter)mental+=2;
+if(state.equipped.armor==='ego_orchid')mental=Math.max(0,mental-2);
+if(state.equipped.charm==='charm_echo'&&counter&&!f.charmEchoUsed){mental=Math.max(0,mental-2);f.charmEchoUsed=true}
+state.sp=Math.max(0,state.sp-mental);
+if(e.id==='warden')f.wardenGuard=Math.min(5,(f.wardenGuard||0)+1);
+if(e.id==='blank'&&counter)state.sp=Math.max(0,state.sp-3);
+if(e.id==='echo'&&counter)f.energy=Math.max(0,f.energy-1);
+if(e.id==='train'&&f.turn%4===3)log('失序列车正在蓄力，下一回合动作将更强。');
+log((counter?'答错后的反击落下。':'预警结束，异想体行动落下。')+' HP损失 '+dealt+(mental?'，SP损失 '+mental:'')+'。');
+f.warning=null;f.resolving=false;
+if(state.sp<=0){state.sp=0;mentalBreak()}
+save();renderBattle();
+if(state.hp<=0){die();return}
+if(done)done();
+},720);
+}
+enemyAttack=function(counter,extra=0){resolveAttack(counter,extra)};
+answerCard=function(i,j,ok){
+let f=state.fight;if(!f||f.resolving)return;
+let id=f.hand[i],c=getCard(id);if(!c||f.energy<c.cost||(f.used[id]||0)>=c.limit)return;
+f.used[id]=(f.used[id]||0)+1;if(!c.retain||(j!==ok&&c.exhaustOnFail))f.hand.splice(i,1);
+if(j===ok){
+f.energy-=c.cost;applyCard(c);if(c.exhaust)f.hand=f.hand.filter(x=>x!==id);
+let got=extractPE(1+(c.pe||0));state.research[f.enemy]=(state.research[f.enemy]||0)+1;state.rp+=1;
+log('答题正确，'+c.name+'发动；实际提取 '+got+' PE。');
+if(f.hp<=0){finish(true);return}save();renderBattle();
+}else{
+let loss=c.failEnergy==='all'?f.energy:(c.failEnergy??Math.max(1,Math.ceil(c.cost/2)));
+if(state.equipped.charm==='charm_mirror'&&!f.charmMirrorUsed){loss=Math.max(0,loss-1);f.charmMirrorUsed=true}
+f.energy=Math.max(0,f.energy-loss);if(c.failSp)state.sp=Math.max(0,state.sp-c.failSp);
+f.wrong++;log('答题错误，'+c.name+'失效，能量损失 '+loss+'。');save();renderBattle();resolveAttack(true,c.failEnemy||0);
+}
+};
+endTurn=function(){
+let f=state.fight;if(!f||f.over||f.resolving)return;
+let e=enemies.find(x=>x.id===f.enemy),count=1;
+if(e.id==='clock'&&f.turn%3===0)count++;
+if(e.id==='hound'&&f.damageDone===0)count++;
+if(e.id==='mirror'&&f.lastType==='攻击'&&f.turn>1)count++;
+if(e.id==='train'&&f.turn%4===0)count++;
+let n=0;
+function next(){
+if(!state.fight||state.fight!==f)return;
+if(state.hp<=0){die();return}
+if(n<count){n++;resolveAttack(false,0,next);return}
+f.previousType=f.lastType;f.turn++;f.energy=Math.min(state.maxEnergy,f.energy+roundEnergy());
+if(state.equipped.charm==='charm_clock'&&f.turn%3===0)f.energy=Math.min(state.maxEnergy,f.energy+1);
+f.block=0;f.damageDone=0;f.used={};f.charmGuardUsed=false;
+f.hand=f.hand.filter(id=>getCard(id).retain);
+if(e.id==='abyss')state.sp=Math.max(0,state.sp-3);
+if(e.id==='echo'&&f.wrong===0)f.enemyWeak=2;
+drawCard();drawCard();if(state.sp<=0){state.sp=0;mentalBreak()}
+save();renderBattle();
+}
+next();
+};
+const priorChooseEnemy=chooseEnemy;
+chooseEnemy=function(id){
+priorChooseEnemy(id);
+if(state.fight){let f=state.fight;f.wardenGuard=0;f.previousType='';f.resolving=false;f.charmMirrorUsed=false;f.charmEchoUsed=false;f.weaponProc=false;f.charmGuardUsed=false;state.maxEnergy=state.equipped.weapon==='ego_abyss'?6:5;f.energy=Math.min(f.energy,state.maxEnergy);save();renderBattle()}
+};
+renderStudy();renderDeck();renderArchive();renderExtract();renderGear();save();
+})();
+</script>
 </body></html>
