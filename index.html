@@ -332,4 +332,31 @@ state.maxEnergy=calcEnergyCap();save();
 })();
 </script>
 
+
+<script>
+(function(){
+const routes={
+'小学':['Unit 1 日常问候与介绍','Unit 2 学校与物品','Unit 3 家庭与朋友','Unit 4 日常生活'],
+'七年级':['Unit 1 个人信息与交际','Unit 2 校园生活','Unit 3 日常活动','Unit 4 过去的经历'],
+'八年级':['Unit 1 健康与习惯','Unit 2 经历与计划','Unit 3 环境与保护','Unit 4 语法综合运用'],
+'九年级':['Unit 1 语言交际','Unit 2 文化与社会','Unit 3 科学与生活','Unit 4 阅读理解与书面表达']
+};
+const cats=['单词','短语','语法','听力','阅读','写作'];
+renderStudy=function(){
+$('#studyGrid').innerHTML=Object.keys(routes).map((g,i)=>'<div class="panel"><div class="eyebrow">LEARNING ROUTE / '+(i+1)+'</div><h3>'+g+'</h3><p class="small muted">章节只作为学习路线；完成对应练习并答对后才累计掌握记录。</p>'+routes[g].map((ch,j)=>'<button class="btn" style="margin:4px" onclick="practiceChapter(\\''+g+'\\',\\''+ch+'\\')">'+ch+'</button>').join('')+'<div class="divider"></div><div class="small muted">专项训练</div>'+cats.map(m=>'<button class="btn" style="margin:3px" onclick="practice(\\''+g+'\\',\\''+m+'\\')">'+m+' '+(state.learn[g+'_'+m]||0)+'</button>').join('')+'</div>').join('');
+};
+window.practiceChapter=function(g,ch){
+let pool=questions.filter(x=>x.grade===g&&x.level<=learningLevel());if(!pool.length)pool=questions.filter(x=>x.grade===g);if(!pool.length)pool=questions.filter(x=>x.level<=learningLevel());
+let q=pool[Math.floor(Math.random()*pool.length)],m=q.type;
+window.studyQuestion=q;window.studyGrade=g;window.studyModule=m;
+let body=q.passage?'<div class="notice">'+escapeHtml(q.passage)+'</div>':'';
+let input=q.mode==='input'?'<input id="studyTyped" placeholder="输入答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\\''+g+'\\',\\''+m+'\\')">提交答案</button>':
+'<div class="answers">'+q.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\\''+g+'\\',\\''+m+'\\','+i+','+q.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>';
+$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+ch+' / '+m+'</div>'+body+'<h3>'+escapeHtml(q.q)+'</h3>'+input+(q.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted" style="margin-top:12px">完成本题后记录掌握进度；仅打开章节不增加进度。</div>';
+if(q.mode==='listen')studySpeak();
+};
+renderStudy();
+})();
+</script>
+
 </body></html>
