@@ -657,4 +657,44 @@ if(state.fight){let f=state.fight;f.wardenGuard=0;f.previousType='';f.resolving=
 renderStudy();renderDeck();renderArchive();renderExtract();renderGear();save();
 })();
 </script>
+
+<script>
+(function(){
+function mentalBreak(){
+let f=state.fight;if(!f||f.mentalBroken)return;f.mentalBroken=true;
+if(state.equipped.weapon==='ego_clock')f.energy=Math.min(state.maxEnergy,f.energy+1);
+else if(state.equipped.charm==='charm_orchid')state.hp=Math.max(1,state.hp-2);
+else state.hp-=5;
+state.sp=0;log('精神崩溃：装备的特殊效果已触发。');
+}
+const priorApply=applyCard;
+applyCard=function(c){
+let f=state.fight,e=enemies.find(x=>x.id===f.enemy),copy={...c},w=state.equipped.weapon;
+if(copy.damage&&e.id==='warden'&&(f.wardenGuard||0)>0)copy.damage=Math.max(1,Math.round(copy.damage*(1-Math.min(.4,f.wardenGuard*.08))));
+if(copy.damage&&e.id==='glass'){
+let favored=(f.turn%2===0?'WHITE':'RED');
+if(copy.damageType===favored)copy.damage=Math.round(copy.damage*.65);
+}
+if(copy.damage&&w==='ego_train'&&!f.trainProc){copy.damage+=5;f.trainProc=true;log('末班车票：本场首次攻击获得额外伤害。')}
+priorApply(copy);
+if(e.id==='traveler')f.previousType=f.lastType;
+if(e.id==='echo'&&f.wrong===0)f.echoCalm=(f.echoCalm||0)+1;
+};
+const priorChoose=chooseEnemy;
+chooseEnemy=function(id){priorChoose(id);if(state.fight){state.fight.mentalBroken=false;state.fight.trainProc=false;state.fight.echoCalm=0;state.fight.wardenGuard=0;state.fight.lastType='';state.fight.previousType='';save();renderBattle()}};
+const priorDie=die;
+die=function(){
+let f=state.fight;if(f){
+for(let slot of ['weapon','armor','charm']){
+let id=state.equipped[slot];
+if(id&&!id.startsWith('starter'))state.equipped[slot]=null;
+}
+}
+priorDie();save();renderGear();
+};
+const priorRenderTop=renderTop;
+renderTop=function(){priorRenderTop();let node=$('#homeStats');if(node)node.insertAdjacentHTML('beforeend','<div class="resource">研究等级 <b>'+learningLevel()+'/3</b></div><div class="resource">已掌握题目 <b>'+Object.values(state.learn||{}).reduce((a,b)=>a+(Number(b)||0),0)+'</b></div>')};
+save();renderTop();renderDeck();renderGear();renderExtract();renderArchive();
+})();
+</script>
 </body></html>
