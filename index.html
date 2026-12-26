@@ -318,4 +318,18 @@ renderDeck();
 })();
 </script>
 
+
+<script>
+(function(){
+const calcEnergyCap=()=>state.equipped.weapon==='ego_abyss'?6:5;
+const prevChoose=chooseEnemy;
+chooseEnemy=function(id){state.maxEnergy=calcEnergyCap();prevChoose(id)};
+const prevEquip= equip;
+equip=function(s,id){prevEquip(s,id);state.maxEnergy=calcEnergyCap();save();if(state.fight)renderBattle()};
+const prevRegen=roundEnergy;
+roundEnergy=function(){state.maxEnergy=calcEnergyCap();let n=state.equipped.weapon==='starter_baton'?2:1;if(state.equipped.charm==='charm_clock'&&state.fight&&state.fight.turn%3===0)n++;return n};
+state.maxEnergy=calcEnergyCap();save();
+})();
+</script>
+
 </body></html>
