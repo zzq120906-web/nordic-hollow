@@ -165,7 +165,7 @@ let f=state.fight;if(!f)return;let e=enemies.find(x=>x.id===f.enemy);
 let warning=e.id==='one'?'目标突然俯冲，正在蓄力。':e.id==='mirror'?'镜面中的动作与你同步，倒影开始抬手。':e.id==='clock'?'指针逆向跳动，空间出现短暂迟滞。':e.id==='orchid'?'花瓣收拢，空气中出现细密粉尘。':e.id==='hound'?'纸页快速折叠，猎犬压低身体准备扑击。':'井底的眼睛缓慢睁开，周围光线开始变暗。';
 log('攻击预警：'+warning);renderBattle();
 let dmg=e.atk+(counter?2:0)+extra;if(f.enemyWeak){dmg=Math.max(1,dmg-3);f.enemyWeak=0}
-let armor=state.equipped.armor==='starter_suit'?1:0;
+let armor=state.equipped.armor==='starter_suit'?1:0;if(state.equipped.armor==='ego_mirror')armor+=2;
 let dealt=Math.max(0,dmg-armor-f.block);f.block=Math.max(0,f.block-dealt);state.hp-=dealt;
 let mental=e.id==='orchid'&&f.turn%2===0?4:0;if(mental)state.sp-=mental;
 if(e.id==='abyss'&&state.sp<15)state.hp-=2;
