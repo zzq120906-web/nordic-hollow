@@ -359,4 +359,34 @@ renderStudy();
 })();
 </script>
 
+
+<script>
+(function(){
+const upgradeable=new Set(['echo_one','echo_mirror','echo_hound','echo_abyss']);
+state.upgraded=state.upgraded||[];
+const baseGetCard=getCard;
+getCard=function(id){
+let c=baseGetCard(id);if(state.upgraded.includes(id)){
+let x={...c,desc:c.desc+'（已强化）'};
+if(x.damage)x.damage+=5;if(x.block)x.block+=3;if(x.research)x.research+=2;if(x.sp)x.sp+=2;if(x.pe)x.pe+=1;
+return x;
+}return c;
+};
+window.upgradeCard=function(id){
+if(!upgradeable.has(id)||state.upgraded.includes(id)||learningLevel()<2||state.pe<8)return;
+state.pe-=8;state.upgraded.push(id);save();renderDeck();
+};
+const oldRenderDeck=renderDeck;
+renderDeck=function(){
+let all=allCards().filter(c=>state.owned.includes(c.id));
+$('#deckCount').textContent=state.deck.length+'/15';
+$('#deckList').innerHTML=all.map(c=>{
+let live=getCard(c.id),can=upgradeable.has(c.id),up=state.upgraded.includes(c.id);
+return '<div class="item"><div class="itemhead"><strong>'+live.name+'</strong><span class="tag">'+(state.deck.includes(c.id)?'已编入':'收藏')+'</span></div><p class="small muted">'+live.desc+'</p><div class="itemhead"><span class="small">能量 '+live.cost+' · '+live.type+' · 每回合限用 '+live.limit+'</span><button class="btn" onclick="toggleDeck(\\''+c.id+'\\')">'+(state.deck.includes(c.id)?'移出卡组':'加入卡组')+'</button></div>'+(can?'<div class="actionbar"><button class="btn" '+(up||learningLevel()<2||state.pe<8?'disabled':'')+' onclick="upgradeCard(\\''+c.id+'\\')">'+(up?'已强化':'强化卡牌 · 8 PE · 学习进度2级')+'</button></div>':'')+'</div>';
+}).join('')||'<div class="empty">尚未解锁其他卡牌。通过学习中心练习或击败异想体获得新卡。</div>';
+};
+renderDeck();
+})();
+</script>
+
 </body></html>
