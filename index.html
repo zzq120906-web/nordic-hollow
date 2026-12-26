@@ -153,6 +153,7 @@ let loss=c.failEnergy==='all'?f.energy:(c.failEnergy??Math.max(1,Math.ceil(c.cos
 if(f.hp<=0){finish(true);return}if(state.hp<=0){die();return}if(state.sp<=0){mentalBreak()}save();renderBattle();
 };
 function mentalBreak(){
+if(!state.fight||state.fight.mentalBroken)return;state.fight.mentalBroken=true;
 let w=state.equipped.weapon, a=state.equipped.charm;
 if(w==='ego_clock')state.fight.energy=Math.min(state.maxEnergy,state.fight.energy+1);
 else if(a==='charm_orchid')state.hp=Math.max(1,state.hp-2);
@@ -187,7 +188,7 @@ if(e.id==='abyss'){state.sp=Math.max(0,state.sp-3);log('深井凝视持续侵蚀
 save();renderBattle();
 };
 const oldApplyCard=applyCard;
-applyCard=function(c){let f=state.fight,e=enemies.find(x=>x.id===f.enemy);f.lastType=c.type;oldApplyCard(c)};
+applyCard=function(c){let f=state.fight,e=enemies.find(x=>x.id===f.enemy);f.lastType=c.type;oldApplyCard(c);if(state.sp>0)f.mentalBroken=false};
 const oldFinish=finish;
 finish=function(win){
 let f=state.fight;if(!f)return;let e=enemies.find(x=>x.id===f.enemy);
