@@ -247,7 +247,7 @@ window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;if(x.mode==='lis
 window.studySpeak=function(){let q=window.studyQuestion;if(q&&q.say&&'speechSynthesis'in window){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(q.say);u.lang='en-US';speechSynthesis.speak(u)}};
 window.studyTypedAnswer=function(g,m){let q=window.studyQuestion,v=($('#studyTyped').value||'').trim().toLowerCase();let good=v===(q.answer||'').toLowerCase();studyRecord(g,m,good);};
 studyAnswer=function(g,m,i,ok,el){let good=i===ok;$('#studyPractice .answer').forEach(b=>b.disabled=true);el.classList.add(good?'correct':'wrong');studyRecord(g,m,good)};
-function studyRecord(g,m,good){let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);if(good){state.rp+=1;$('#studyFeedback').textContent='回答正确，研究点 +1。';}else $('#studyFeedback').textContent='回答错误，正确答案：'+(window.studyQuestion.a?.[window.studyQuestion.ok]||window.studyQuestion.answer);if(window.unlockLearningCards)window.unlockLearningCards();save();renderStudy();}
+function studyRecord(g,m,good){let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);if(good&&window.currentChapter){state.chapterMastery=state.chapterMastery||{};state.chapterMastery[window.currentChapter]=(state.chapterMastery[window.currentChapter]||0)+1;}if(good){state.rp+=1;$('#studyFeedback').textContent='回答正确，研究点 +1。';}else $('#studyFeedback').textContent='回答错误，正确答案：'+(window.studyQuestion.a?.[window.studyQuestion.ok]||window.studyQuestion.answer);if(window.unlockLearningCards)window.unlockLearningCards();save();renderStudy();}
 const oldRenderArchive=renderArchive;
 renderArchive=function(){oldRenderArchive();let unlocked=enemies.filter(e=>state.found.includes(e.id));$('#archiveList').insertAdjacentHTML('beforeend','<div class="panel"><h3>研究说明</h3><p class="small muted">首次遭遇、正确使用卡牌、战斗表现与击败结果都会累计研究点。研究点不会因死亡清零。每个档案阶段逐步公开轮廓、危险等级、机制与抗性。</p></div>')};
 const oldRenderExtract=renderExtract;
@@ -343,12 +343,12 @@ const routes={
 };
 const cats=['单词','短语','语法','听力','阅读','写作'];
 renderStudy=function(){
-$('#studyGrid').innerHTML=Object.keys(routes).map((g,i)=>'<div class="panel"><div class="eyebrow">LEARNING ROUTE / '+(i+1)+'</div><h3>'+g+'</h3><p class="small muted">章节只作为学习路线；完成对应练习并答对后才累计掌握记录。</p>'+routes[g].map((ch,j)=>'<button class="btn" style="margin:4px" onclick="practiceChapter(\\''+g+'\\',\\''+ch+'\\')">'+ch+'</button>').join('')+'<div class="divider"></div><div class="small muted">专项训练</div>'+cats.map(m=>'<button class="btn" style="margin:3px" onclick="practice(\\''+g+'\\',\\''+m+'\\')">'+m+' '+(state.learn[g+'_'+m]||0)+'</button>').join('')+'</div>').join('');
+$('#studyGrid').innerHTML=Object.keys(routes).map((g,i)=>'<div class="panel"><div class="eyebrow">LEARNING ROUTE / '+(i+1)+'</div><h3>'+g+'</h3><p class="small muted">章节只作为学习路线；完成对应练习并答对后才累计掌握记录。</p>'+routes[g].map((ch,j)=>'<button class="btn" style="margin:4px" onclick="practiceChapter(\\''+g+'\\',\\''+ch+'\\')">'+ch+' · 掌握 '+((state.chapterMastery||{})[g+'_'+ch]||0)+'</button>').join('')+'<div class="divider"></div><div class="small muted">专项训练</div>'+cats.map(m=>'<button class="btn" style="margin:3px" onclick="practice(\\''+g+'\\',\\''+m+'\\')">'+m+' '+(state.learn[g+'_'+m]||0)+'</button>').join('')+'</div>').join('');
 };
 window.practiceChapter=function(g,ch){
 let pool=questions.filter(x=>x.grade===g&&x.level<=learningLevel());if(!pool.length)pool=questions.filter(x=>x.grade===g);if(!pool.length)pool=questions.filter(x=>x.level<=learningLevel());
 let q=pool[Math.floor(Math.random()*pool.length)],m=q.type;
-window.studyQuestion=q;window.studyGrade=g;window.studyModule=m;
+window.studyQuestion=q;window.studyGrade=g;window.studyModule=m;window.currentChapter=g+'_'+ch;
 let body=q.passage?'<div class="notice">'+escapeHtml(q.passage)+'</div>':'';
 let input=q.mode==='input'?'<input id="studyTyped" placeholder="输入答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\\''+g+'\\',\\''+m+'\\')">提交答案</button>':
 '<div class="answers">'+q.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\\''+g+'\\',\\''+m+'\\','+i+','+q.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>';
