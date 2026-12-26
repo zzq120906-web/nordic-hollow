@@ -221,7 +221,7 @@ window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;if(x.mode==='lis
 window.studySpeak=function(){let q=window.studyQuestion;if(q&&q.say&&'speechSynthesis'in window){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(q.say);u.lang='en-US';speechSynthesis.speak(u)}};
 window.studyTypedAnswer=function(g,m){let q=window.studyQuestion,v=($('#studyTyped').value||'').trim().toLowerCase();let good=v===(q.answer||'').toLowerCase();studyRecord(g,m,good);};
 studyAnswer=function(g,m,i,ok,el){let good=i===ok;$('#studyPractice .answer').forEach(b=>b.disabled=true);el.classList.add(good?'correct':'wrong');studyRecord(g,m,good)};
-function studyRecord(g,m,good){let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);if(good){state.rp+=1;$('#studyFeedback').textContent='回答正确，研究点 +1。';}else $('#studyFeedback').textContent='回答错误，正确答案：'+(window.studyQuestion.a?.[window.studyQuestion.ok]||window.studyQuestion.answer);save();renderStudy();}
+function studyRecord(g,m,good){let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);if(good){state.rp+=1;$('#studyFeedback').textContent='回答正确，研究点 +1。';}else $('#studyFeedback').textContent='回答错误，正确答案：'+(window.studyQuestion.a?.[window.studyQuestion.ok]||window.studyQuestion.answer);if(window.unlockLearningCards)window.unlockLearningCards();save();renderStudy();}
 const oldRenderArchive=renderArchive;
 renderArchive=function(){oldRenderArchive();let unlocked=enemies.filter(e=>state.found.includes(e.id));$('#archiveList').insertAdjacentHTML('beforeend','<div class="panel"><h3>研究说明</h3><p class="small muted">首次遭遇、正确使用卡牌、战斗表现与击败结果都会累计研究点。研究点不会因死亡清零。每个档案阶段逐步公开轮廓、危险等级、机制与抗性。</p></div>')};
 const oldRenderExtract=renderExtract;
@@ -282,13 +282,7 @@ $('#deckCount').textContent=state.deck.length+'/15';
 $('#deckList').innerHTML=all.map(c=>'<div class="item"><div class="itemhead"><strong>'+c.name+'</strong><span class="tag">'+(state.deck.includes(c.id)?'已编入':'收藏')+'</span></div><p class="small muted">'+c.desc+'</p><div class="itemhead"><span class="small">能量 '+c.cost+' · '+c.type+' · 每回合限用 '+c.limit+'</span><button class="btn" onclick="toggleDeck(\\''+c.id+'\\')">'+(state.deck.includes(c.id)?'移出卡组':'加入卡组')+'</button></div></div>').join('')||'<div class="empty">尚未解锁其他卡牌。通过学习中心练习或击败异想体获得新卡。</div>';
 };
 toggleDeck=function(id){if(!state.owned.includes(id))return;let i=state.deck.indexOf(id);if(i>=0){if(state.deck.length<=1)return;state.deck.splice(i,1)}else if(state.deck.length<15)state.deck.push(id);save();renderDeck()};
-const prevStudyRecord=studyRecord;
-studyRecord=function(g,m,good){
-let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);
-if(good){state.rp+=1;$('#studyFeedback').textContent='回答正确，研究点 +1。';}
-else $('#studyFeedback').textContent='回答错误，正确答案：'+(window.studyQuestion.a?.[window.studyQuestion.ok]||window.studyQuestion.answer);
-unlockLearningCards();save();renderStudy();
-};
+window.unlockLearningCards=unlockLearningCards;
 const prevFinish=finish;
 finish=function(win){
 let f=state.fight;if(win&&f){let reward=rewardCards[f.enemy];if(reward&&!state.owned.includes(reward.id)){state.owned.push(reward.id);log('击败奖励：解锁特殊卡牌「'+reward.name+'」。')}}
