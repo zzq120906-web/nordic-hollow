@@ -92,4 +92,159 @@ const modules=['单词','短语','语法','听力','阅读','写作'];function r
 function practice(g,m){let q=questions.filter(x=>m==='单词'?x.type==='单词':m==='短语'?x.type==='短语':m==='语法'?x.type==='语法':true);let x=q[Math.floor(Math.random()*q.length)];$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+m+'</div><h3>'+x.q+'</h3><div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\''+g+'\',\''+m+'\','+i+','+x.ok+',this)">'+a+'</button>').join('')+'</div><div id="studyFeedback" class="small muted" style="margin-top:12px">完成练习以记录掌握进度。</div>'}
 function studyAnswer(g,m,i,ok,el){let good=i===ok;$$('#studyPractice .answer').forEach(b=>b.disabled=true);el.classList.add(good?'correct':'wrong');let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);if(good){state.rp+=1;$('#studyFeedback').textContent='回答正确。研究点 +1；该模块掌握记录已更新。'}else $('#studyFeedback').textContent='回答错误。正确答案：'+questions.find(x=>x.a[i]===x.a[ok])?.a[ok]+'。建议复习后再练习。';save()}
 renderTop();go('home');
-</script></body></html>
+</script>
+<script>
+/* 0.2 integrated rules and learning expansion */
+(function(){
+const extraQuestions=[
+{q:'Spell “environment”.',a:['environment','enviroment','envirenment','environmant'],ok:0,type:'单词',level:2,mode:'input',answer:'environment',hint:'环境'},
+{q:'Spell “achievement”.',a:['achievement','acheivement','achievment','achivement'],ok:0,type:'单词',level:3,mode:'input',answer:'achievement',hint:'成就'},
+{q:'Translate into English: “我已经完成了作业。”',a:['I have finished my homework.','I finished already my homework.','I has finished my homework.','I have finish my homework.'],ok:0,type:'翻译',level:3},
+{q:'Translate into Chinese: “The more carefully you listen, the more you will understand.”',a:['你听得越认真，就会理解得越多。','你听得越快，就会说得越多。','你越认真，就越不想听。','你听得越少，理解越多。'],ok:0,type:'翻译',level:3},
+{q:'Choose the correct sentence.',a:['He has lived here since 2020.','He lives here since 2020.','He have lived here for 2020.','He lived here since 2020.'],ok:0,type:'语法',level:3},
+{q:'Choose the correct phrase: “take care ___”.',a:['at','of','for','with'],ok:1,type:'短语',level:2},
+{q:'What does “unless” mean?',a:['除非；如果不','尽管','因为','因此'],ok:0,type:'单词',level:3},
+{q:'Listen and choose the sentence you hear.',a:['I used to get up early.','I am used to getting up early.','I use to get up earlier.','I used getting up early.'],ok:1,type:'听力',level:3,mode:'listen',say:'I am used to getting up early.'},
+{q:'Listen and choose the number you hear.',a:['13','30','14','40'],ok:1,type:'听力',level:1,mode:'listen',say:'Thirty.'},
+{q:'Read: “Although it was cold, they continued playing outside.” What does “Although” show?',a:['原因','让步/转折','结果','条件'],ok:1,type:'阅读',level:3,passage:'Although it was cold, they continued playing outside.'},
+{q:'Read: “Mia saves a little money every week. She wants to buy a camera.” Why does Mia save money?',a:['To buy a camera.','To travel by bus.','To help her teacher.','To buy food.'],ok:0,type:'阅读',level:1,passage:'Mia saves a little money every week. She wants to buy a camera.'},
+{q:'Write the correct form: They enjoy ___ (read) after dinner.',a:['read','reads','reading','to reading'],ok:2,type:'写作',level:2},
+{q:'Choose the best opening for a formal email.',a:['Hey!!!','Dear Mr. Brown,','Yo Brown,','What’s up?'],ok:1,type:'写作',level:2},
+{q:'“参加”在“参加会议”中最自然的表达是？',a:['take part in','take care of','look up','put off'],ok:0,type:'短语',level:2},
+{q:'Choose: Neither Tom nor his friends ___ ready.',a:['is','are','was','be'],ok:1,type:'语法',level:3}
+];
+questions.push(...extraQuestions);
+const extraCards=[
+{id:'vocab_chain',name:'词汇连锁',type:'攻击',cost:1,damage:11,limit:2,desc:'造成11点RED伤害。答错仅损失1能量；连续答对可额外提取PE。',question:'单词',failEnergy:1,starter:false,pe:1},
+{id:'translation',name:'双向翻译',type:'攻击',cost:2,damage:17,limit:1,desc:'造成17点WHITE伤害。答错时损失2SP，不扣能量。',question:'翻译',failEnergy:0,failSp:2,starter:false,damageType:'WHITE'},
+{id:'listening',name:'听觉校准',type:'防御',cost:1,block:12,limit:1,desc:'本回合获得12点防御。答错时异想体反击伤害提高。',question:'听力',failEnergy:1,failEnemy:3,starter:false},
+{id:'reading',name:'文本解析',type:'研究',cost:1,research:5,limit:1,desc:'获得5研究点并削弱下一次攻击。答错后本卡移出本场战斗。',question:'阅读',failEnergy:1,exhaustOnFail:true,starter:false},
+{id:'writing',name:'句式构筑',type:'攻击',cost:2,damage:20,limit:1,desc:'造成20点BLACK伤害。答错时卡牌保留，但本回合不能再次使用。',question:'写作',failEnergy:1,retain:true,starter:false,damageType:'BLACK'},
+{id:'quick_step',name:'快速反应',type:'特殊',cost:0,energy:2,draw:1,limit:1,desc:'恢复2点能量并抽1张牌；使用后移出本场战斗。',question:'单词',exhaust:true,starter:false}
+];
+baseCards.push(...extraCards);
+const originalDrawCard=drawCard;
+drawCard=function(){let f=state.fight;if(!f||f.hand.length>=6)return;let pool=state.deck.length?state.deck:['strike','focus','guard','study'];let id=pool[Math.floor(Math.random()*pool.length)];f.hand.push(id)};
+function cardQuestion(card){
+let e=enemies.find(x=>x.id===state.fight.enemy),cap=Math.min(learningLevel(),enemyQuestionLevel(e));
+let qs=questions.filter(x=>x.type===card.question&&x.level<=cap);if(!qs.length)qs=questions.filter(x=>x.level<=cap);return qs[Math.floor(Math.random()*qs.length)];
+}
+playCard=function(i){
+let f=state.fight;if(!f||f.over)return;let id=f.hand[i],c=getCard(id);if(f.energy<c.cost||(f.used[id]||0)>=c.limit)return;
+let q=cardQuestion(c);let controls='';
+if(q.mode==='input')controls='<input id="typedAnswer" autocomplete="off" placeholder="输入英文答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px;margin-top:12px"><button class="btn primary" style="margin-top:8px" onclick="submitTyped('+i+')">提交答案</button>';
+else controls='<div class="answers">'+q.a.map((a,j)=>'<button class="answer" onclick="answerCard('+i+','+j+','+q.ok+')">'+escapeHtml(a)+'</button>').join('')+'</div>';
+modal('<div class="eyebrow">KNOWLEDGE CHECK / '+q.type+'</div>'+(q.passage?'<div class="notice">'+escapeHtml(q.passage)+'</div>':'')+'<h2>'+escapeHtml(q.q)+'</h2>'+controls+(q.mode==='listen'?'<button class="btn" style="margin-top:8px" onclick="speakQuestion()">重新播放</button>':'')+'<p class="muted small">不设答题时间限制。题目范围不会超过当前英语学习进度。</p><button class="btn" onclick="closeModal()">暂不作答</button>');
+window.currentQuestion=q;window.currentCardIndex=i;if(q.mode==='listen')setTimeout(speakQuestion,250);
+};
+window.speakQuestion=function(){let q=window.currentQuestion;if(!q||!q.say)return;if('speechSynthesis'in window){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(q.say);u.lang='en-US';u.rate=.82;speechSynthesis.speak(u)}};
+window.submitTyped=function(i){let q=window.currentQuestion;let v=($('#typedAnswer')?.value||'').trim().toLowerCase();let ok=(q.answer||'').toLowerCase();answerCard(i,v===ok? q.ok:-1,q.ok)};
+const oldAnswerCard=answerCard;
+answerCard=function(i,j,ok){
+let f=state.fight;if(!f)return;let q=window.currentQuestion;let c=getCard(f.hand[i]);let id=f.hand[i];closeModal();f.used[id]=(f.used[id]||0)+1;
+if(!c.retain&&!(j!==ok&&c.exhaustOnFail))f.hand.splice(i,1);
+if(j===ok){
+f.energy-=c.cost;applyCard(c);if(c.exhaust)f.hand=f.hand.filter(x=>x!==id);
+if(c.damage&&c.damageType){let d=Math.round(c.damage*(enemies.find(x=>x.id===f.enemy).res[c.damageType]||1));f.hp-=d;f.damageDone+=d}
+log('答题正确，'+c.name+'发动。');let got=extractPE(1+(c.pe||0));state.research[f.enemy]=(state.research[f.enemy]||0)+1;state.rp+=1;log('提取 '+got+' PE，研究点 +1。');
+}else{
+let loss=c.failEnergy==='all'?f.energy:(c.failEnergy??Math.max(1,Math.ceil(c.cost/2)));f.energy=Math.max(0,f.energy-loss);if(c.failSp)state.sp=Math.max(0,state.sp-c.failSp);f.wrong++;log('答题错误，'+c.name+'失效。能量损失 '+loss+'。');enemyAttack(true,c.failEnemy||0);
+}
+if(f.hp<=0){finish(true);return}if(state.hp<=0){die();return}if(state.sp<=0){mentalBreak()}save();renderBattle();
+};
+function mentalBreak(){
+let w=state.equipped.weapon, a=state.equipped.charm;
+if(w==='ego_clock')state.fight.energy=Math.min(state.maxEnergy,state.fight.energy+1);
+else if(a==='charm_orchid')state.hp=Math.max(1,state.hp-2);
+else state.hp-=5;
+state.sp=0;log('精神崩溃：装备效果触发。');
+}
+const oldEnemyAttack=enemyAttack;
+enemyAttack=function(counter,extra=0){
+let f=state.fight;if(!f)return;let e=enemies.find(x=>x.id===f.enemy);
+let warning=e.id==='one'?'目标突然俯冲，正在蓄力。':e.id==='mirror'?'镜面中的动作与你同步，倒影开始抬手。':e.id==='clock'?'指针逆向跳动，空间出现短暂迟滞。':e.id==='orchid'?'花瓣收拢，空气中出现细密粉尘。':e.id==='hound'?'纸页快速折叠，猎犬压低身体准备扑击。':'井底的眼睛缓慢睁开，周围光线开始变暗。';
+log('攻击预警：'+warning);renderBattle();
+let dmg=e.atk+(counter?2:0)+extra;if(f.enemyWeak){dmg=Math.max(1,dmg-3);f.enemyWeak=0}
+let armor=state.equipped.armor==='starter_suit'?1:0;
+if(state.equipped.armor==='ego_mirror')armor+=2;
+if(state.equipped.armor==='ego_orchid')armor+=1;
+let dealt=Math.max(0,dmg-armor-f.block);f.block=Math.max(0,f.block-dealt);state.hp-=dealt;
+let mental=e.id==='orchid'&&f.turn%2===0?4:0;if(mental)state.sp-=mental;
+if(e.id==='abyss'&&state.sp<15)state.hp-=2;
+log((counter?'反击落下：':'预警结束，攻击落下：')+e.attack+'，HP损失 '+dealt+(mental?'，SP损失 '+mental:'')+'。');
+if(state.sp<=0){state.sp=0;mentalBreak()}
+};
+const oldEndTurn=endTurn;
+endTurn=function(){
+let f=state.fight;if(!f||f.over)return;let e=enemies.find(x=>x.id===f.enemy);
+if(f.hp<=0){finish(true);return}
+let attacks=1;if(e.id==='clock'&&f.turn%3===0)attacks=2;
+if(e.id==='hound'&&f.damageDone===0)attacks=2;
+if(e.id==='mirror'&&f.lastType&&f.lastType==='攻击'&&f.turn>1)attacks=2;
+if(e.id==='orchid'&&f.turn%2===0)state.sp=Math.max(0,state.sp-4);
+for(let n=0;n<attacks;n++)enemyAttack(false);
+if(state.hp<=0){die();return}if(f.hp<=0){finish(true);return}
+f.turn++;f.energy=Math.min(state.maxEnergy,f.energy+roundEnergy());f.block=0;f.damageDone=0;f.used={};f.hand=f.hand.filter(id=>getCard(id).retain);drawCard();drawCard();
+if(e.id==='abyss'){state.sp=Math.max(0,state.sp-3);log('深井凝视持续侵蚀精神。')}
+save();renderBattle();
+};
+const oldApplyCard=applyCard;
+applyCard=function(c){let f=state.fight,e=enemies.find(x=>x.id===f.enemy);f.lastType=c.type;oldApplyCard(c)};
+const oldFinish=finish;
+finish=function(win){
+let f=state.fight;if(!f)return;let e=enemies.find(x=>x.id===f.enemy);
+if(win){
+let accessory={mirror:{id:'charm_mirror',name:'镜面碎片',slot:'charm',desc:'每场对局首次答错时，额外保留1点能量。'},clock:{id:'charm_clock',name:'停摆齿轮',slot:'charm',desc:'每三回合额外恢复1点能量。'},orchid:{id:'charm_orchid',name:'静默花瓣',slot:'charm',desc:'精神崩溃时减少生命损失。'}}[e.id];
+if(accessory&&Math.random()<.12&&!state.inventory.includes(accessory.id)&&!Object.values(state.equipped).includes(accessory.id)){state.inventory.push(accessory.id);log('获得对应异想体饰品：'+accessory.name+'。')}
+}
+oldFinish(win);
+};
+const oldRenderGear=renderGear;
+renderGear=function(){
+let slots=['weapon','armor','charm'];let owned=egos.filter(x=>x.id.startsWith('starter')||state.inventory.includes(x.id));
+const charms=[{id:'charm_mirror',name:'镜面碎片',slot:'charm',desc:'首次答错额外保留1点能量。'},{id:'charm_clock',name:'停摆齿轮',slot:'charm',desc:'每三回合额外恢复1点能量。'},{id:'charm_orchid',name:'静默花瓣',slot:'charm',desc:'精神崩溃时减少生命损失。'}];
+$('#gearContent').innerHTML=slots.map(s=>{let items=(s==='charm'?charms:egos).filter(x=>x.slot===s&&(x.id.startsWith('starter')||state.inventory.includes(x.id)));return '<div class="panel"><h3>'+({weapon:'武器',armor:'防具',charm:'饰品'}[s])+'</h3><div class="itemhead"><strong>'+(egos.find(x=>x.id===state.equipped[s])?.name||charms.find(x=>x.id===state.equipped[s])?.name||'未装备')+'</strong><span class="tag">当前装备</span></div><div class="actionbar">'+items.map(x=>'<button class="btn" onclick="equip(\\''+s+'\\',\\''+x.id+'\\')">'+x.name+'</button>').join('')+'</div>'+items.map(x=>'<p class="small muted">'+x.desc+'</p>').join('')+'</div>'}).join('')+'<div class="panel"><h3>仓库</h3><p class="small muted">'+(state.inventory.map(id=>egos.find(x=>x.id===id)?.name||charms.find(x=>x.id===id)?.name||id).join('、')||'暂无物品')+'</p></div>';
+};
+const oldEquip=equip;
+equip=function(s,id){let old=state.equipped[s];if(old&&!old.startsWith('starter'))state.inventory.push(old);state.inventory=state.inventory.filter(x=>x!==id);state.equipped[s]=id;save();renderGear()};
+const oldRoundEnergy=roundEnergy;
+roundEnergy=function(){let n=state.equipped.weapon==='starter_baton'?2:1;if(state.equipped.charm==='charm_clock'&&state.fight&&state.fight.turn%3===0)n++;return n};
+const oldRenderStudy=renderStudy;
+renderStudy=function(){
+let grades=['小学','七年级','八年级','九年级'];let cats=['单词','短语','语法','听力','阅读','写作'];
+$('#studyGrid').innerHTML=grades.map((g,i)=>'<div class="panel"><div class="eyebrow">GRADE '+(i||'PRIMARY')+'</div><h3>'+g+'</h3>'+cats.map(m=>'<div class="item" style="margin:6px 0"><div class="itemhead"><strong>'+m+'</strong><span class="tag">掌握 '+(state.learn[g+'_'+m]||0)+'</span></div><button class="btn" onclick="practice(\\''+g+'\\',\\''+m+'\\')">开始练习</button></div>').join('')+'</div>').join('');
+};
+practice=function(g,m){
+let candidates=questions.filter(x=>x.type===m&&x.level<=learningLevel());if(!candidates.length)candidates=questions.filter(x=>x.type===m);let x=candidates[Math.floor(Math.random()*candidates.length)];
+$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+m+'</div>'+(x.passage?'<div class="notice">'+escapeHtml(x.passage)+'</div>':'')+'<h3>'+escapeHtml(x.q)+'</h3>'+(x.mode==='input'?'<input id="studyTyped" placeholder="输入答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\\''+g+'\\',\\''+m+'\\')">提交</button>':'<div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\\''+g+'\\',\\''+m+'\\','+i+','+x.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>')+(x.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted" style="margin-top:12px">答对后记录掌握进度。</div>';
+window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;if(x.mode==='listen')studySpeak();
+};
+window.studySpeak=function(){let q=window.studyQuestion;if(q&&q.say&&'speechSynthesis'in window){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(q.say);u.lang='en-US';speechSynthesis.speak(u)}};
+window.studyTypedAnswer=function(g,m){let q=window.studyQuestion,v=($('#studyTyped').value||'').trim().toLowerCase();let good=v===(q.answer||'').toLowerCase();studyRecord(g,m,good);};
+studyAnswer=function(g,m,i,ok,el){let good=i===ok;$('#studyPractice .answer').forEach(b=>b.disabled=true);el.classList.add(good?'correct':'wrong');studyRecord(g,m,good)};
+function studyRecord(g,m,good){let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);if(good){state.rp+=1;$('#studyFeedback').textContent='回答正确，研究点 +1。';}else $('#studyFeedback').textContent='回答错误，正确答案：'+(window.studyQuestion.a?.[window.studyQuestion.ok]||window.studyQuestion.answer);save();renderStudy();}
+const oldRenderArchive=renderArchive;
+renderArchive=function(){oldRenderArchive();let unlocked=enemies.filter(e=>state.found.includes(e.id));$('#archiveList').insertAdjacentHTML('beforeend','<div class="panel"><h3>研究说明</h3><p class="small muted">首次遭遇、正确使用卡牌、战斗表现与击败结果都会累计研究点。研究点不会因死亡清零。每个档案阶段逐步公开轮廓、危险等级、机制与抗性。</p></div>')};
+const oldRenderExtract=renderExtract;
+renderExtract=function(){oldRenderExtract();};
+const oldNewDraw=newDraw;
+newDraw=function(){
+if(state.fight){go('battle');return}
+let progress=state.unlocked.length+Math.floor(state.rp/12)+Math.floor(Object.values(state.learn).reduce((a,b)=>a+(Number(b)||0),0)/5);
+let max=progress>=8?enemies.length:progress>=4?5:progress>=2?4:3;
+let pool=enemies.slice(0,max);if(!pool.length)pool=enemies.slice(0,3);
+let picks=[];while(picks.length<Math.min(3,pool.length)){let e=pool[Math.floor(Math.random()*pool.length)];if(!picks.some(x=>x.id===e.id))picks.push(e)}
+modal('<div class="eyebrow">UNKNOWN CONTAINMENT SIGNALS</div><h2>检测到三个未知目标</h2><p class="muted small">身份、危险等级、HP、抗性与能力均隐藏。目标池随击败、研究和学习成长逐步扩大。</p><div class="grid">'+picks.map((e,i)=>'<button class="choice" onclick="chooseEnemy(\\''+e.id+'\\')"><span class="sigil">▧</span><div><strong>未知目标 '+String.fromCharCode(65+i)+'</strong><span class="hint">信号不稳定 / 档案未读取</span></div></button>').join('')+'</div><button class="btn" onclick="closeModal()">取消</button>');
+};
+const oldRenderBattle=renderBattle;
+renderBattle=function(){oldRenderBattle();let f=state.fight;if(!f)return;let e=enemies.find(x=>x.id===f.enemy);let r=state.research[e.id]||0;let portrait=$('#battleContent .entity:nth-child(2) .portrait');if(portrait)portrait.textContent=r>=16?e.icon:r>=12?'◌':r>=8?'◍':r>=3?'◉':'?';};
+const oldExtractPE=extractPE;
+extractPE=function(n){return oldExtractPE(n)};
+const oldSave=save;
+save=function(){oldSave();};
+state.owned=[...new Set([...(state.owned||[]),...extraCards.map(c=>c.id)])];
+save();renderTop();renderDeck();
+})();
+</script>
+
+</body></html>
