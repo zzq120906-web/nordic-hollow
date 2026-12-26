@@ -697,4 +697,52 @@ renderTop=function(){priorRenderTop();let node=$('#homeStats');if(node)node.inse
 save();renderTop();renderDeck();renderGear();renderExtract();renderArchive();
 })();
 </script>
+
+<script>
+(function(){
+questions.push(
+{q:'沈阳中考风格·语法：Neither the students nor their teacher ___ aware of the change.',a:['were','are','was','be'],ok:2,type:'语法',level:3,grade:'九年级'},
+{q:'沈阳中考风格·情景交际：—Would you mind opening the window? —___.',a:['Not at all.','Yes, I would.','Never mind.','You are welcome.'],ok:0,type:'短语',level:3,grade:'九年级'},
+{q:'沈阳中考风格·词汇：The volunteers made a great ___ to the community.',a:['difference','decision','discussion','direction'],ok:0,type:'单词',level:3,grade:'九年级'},
+{q:'沈阳中考风格·语法：The boy ___ won the competition is my classmate.',a:['which','whose','who','whom'],ok:2,type:'语法',level:3,grade:'九年级'},
+{q:'沈阳中考风格·阅读：A school starts a book-sharing corner. Students can leave books and take others home. What is the main purpose?',a:['To sell old books.','To encourage sharing and reading.','To collect money.','To reduce class time.'],ok:1,type:'阅读',level:3,grade:'九年级',passage:'A school starts a book-sharing corner. Students can leave books and take others home. The project helps students discover new stories without buying every book.'},
+{q:'沈阳中考风格·阅读：According to the passage, what can students do at the book-sharing corner?',a:['Borrow and exchange books.','Buy new computers.','Meet professional writers every day.','Skip their lessons.'],ok:0,type:'阅读',level:3,grade:'九年级',passage:'A school starts a book-sharing corner. Students can leave books and take others home. The project helps students discover new stories without buying every book.'},
+{q:'沈阳中考风格·听力：Listen and choose the correct place.',a:['At a railway station.','At a hospital.','At a library.','At a restaurant.'],ok:0,type:'听力',level:3,grade:'九年级',mode:'listen',say:'Attention, passengers. The train to Dalian will leave from platform three in ten minutes.'},
+{q:'沈阳中考风格·听力：Which platform will the train leave from?',a:['Platform one.','Platform two.','Platform three.','Platform four.'],ok:2,type:'听力',level:3,grade:'九年级',mode:'listen',say:'Attention, passengers. The train to Dalian will leave from platform three in ten minutes.'},
+{q:'沈阳中考风格·书面表达：Choose the best sentence to give advice about protecting the environment.',a:['We should sort rubbish and save water.','We should waste more paper.','We should leave lights on.','We should throw bottles into rivers.'],ok:0,type:'写作',level:3,grade:'九年级'},
+{q:'沈阳中考风格·书面表达：Complete the sentence: “If everyone makes a small change, our city ___ cleaner.”',a:['become','became','will become','has become'],ok:2,type:'写作',level:3,grade:'九年级'},
+{q:'沈阳中考风格·翻译： “越来越多的人选择绿色出行。”',a:['More and more people choose green travel.','More people chooses green travel.','Many people choosing green travel.','More and more people chose green travels.'],ok:0,type:'翻译',level:3,grade:'九年级'},
+{q:'沈阳中考风格·语法：The new sports center ___ next year.',a:['builds','will build','will be built','is building'],ok:2,type:'语法',level:3,grade:'九年级'}
+);
+const oldAnswer=answerCard;
+answerCard=function(i,j,ok){
+let f=state.fight;if(!f||f.resolving)return;
+let id=f.hand[i],c=getCard(id);if(!c||f.energy<c.cost||(f.used[id]||0)>=c.limit)return;
+f.used[id]=(f.used[id]||0)+1;if(!c.retain||(j!==ok&&c.exhaustOnFail))f.hand.splice(i,1);
+if(j===ok){
+f.energy-=c.cost;applyCard(c);if(c.exhaust)f.hand=f.hand.filter(x=>x!==id);
+let got=extractPE(1+(c.pe||0));state.research[f.enemy]=(state.research[f.enemy]||0)+1;state.rp+=1;
+log('答题正确，'+c.name+'发动；实际提取 '+got+' PE。');
+if(state.sp<=0){mentalBreak();if(state.hp<=0){die();return}}
+if(f.hp<=0){finish(true);return}save();renderBattle();
+}else{
+let loss=c.failEnergy==='all'?f.energy:(c.failEnergy??Math.max(1,Math.ceil(c.cost/2)));
+if(state.equipped.charm==='charm_mirror'&&!f.charmMirrorUsed){loss=Math.max(0,loss-1);f.charmMirrorUsed=true}
+f.energy=Math.max(0,f.energy-loss);
+if(c.failSp)state.sp=Math.max(0,state.sp-c.failSp);
+f.wrong++;log('答题错误，'+c.name+'失效，能量损失 '+loss+(c.failSp?'，SP损失 '+c.failSp:'')+'。');
+if(c.exhaustOnFail)f.hand=f.hand.filter(x=>x!==id);
+if(state.sp<=0)mentalBreak();
+if(state.hp<=0){die();return}
+save();renderBattle();resolveAttack(true,c.failEnemy||0);
+}
+};
+const prevFinish=finish;
+finish=function(win){
+let f=state.fight;if(win&&f&&f.enemy==='one'&&!state.owned.includes('echo_one')){state.owned.push('echo_one')}
+prevFinish(win);save();renderDeck();
+};
+save();renderStudy();renderDeck();
+})();
+</script>
 </body></html>
