@@ -774,4 +774,26 @@ save();renderBattle();enemyAttack(true,c.failEnemy||0);
 }
 };
 </script>
+
+<script>
+practice=function(g,m){
+window.currentChapter=null;let p=poolFor(g,m);
+if(!p.length){$('#studyPractice').innerHTML='<div class="notice">当前英语学习进度尚未达到'+g+'的题目范围。先完成已开放年级的练习，提升掌握等级后再解锁本章节。</div>';return}
+let x=p[Math.floor(Math.random()*p.length)];window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;
+let passage=x.passage?'<div class="notice">'+escapeHtml(x.passage)+'</div>':'';
+let body=x.mode==='input'?'<input id="studyTyped" placeholder="输入英文答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\\''+g+'\\',\\''+m+'\\')">提交答案</button>':'<div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\\''+g+'\\',\\''+m+'\\','+i+','+x.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>';
+$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+m+'</div>'+passage+'<h3>'+escapeHtml(x.q)+'</h3>'+body+(x.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted" style="margin-top:12px">正确完成练习后才计入掌握进度。</div>';
+if(x.mode==='listen')studySpeak();
+};
+window.practiceChapter=function(g,ch){
+let p=questions.filter(x=>x.grade===g&&x.level<=Math.min(learningLevel(),gradeCap(g)));
+if(!p.length){window.currentChapter=null;$('#studyPractice').innerHTML='<div class="notice">当前英语学习进度尚未达到'+g+'的题目范围。先完成已开放年级的练习，提升掌握等级后再解锁本章节。</div>';return}
+window.currentChapter=g+'_'+ch;let x=p[Math.floor(Math.random()*p.length)],m=x.type;
+window.studyQuestion=x;window.studyGrade=g;window.studyModule=m;
+let passage=x.passage?'<div class="notice">'+escapeHtml(x.passage)+'</div>':'';
+let body=x.mode==='input'?'<input id="studyTyped" placeholder="输入英文答案" style="width:100%;padding:12px;background:#111918;color:#fff;border:1px solid #66736b;border-radius:5px"><button class="btn primary" onclick="studyTypedAnswer(\\''+g+'\\',\\''+m+'\\')">提交答案</button>':'<div class="answers">'+x.a.map((a,i)=>'<button class="answer" onclick="studyAnswer(\\''+g+'\\',\\''+m+'\\','+i+','+x.ok+',this)">'+escapeHtml(a)+'</button>').join('')+'</div>';
+$('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+ch+' / '+m+'</div>'+passage+'<h3>'+escapeHtml(x.q)+'</h3>'+body+(x.mode==='listen'?'<button class="btn" onclick="studySpeak()">播放听力</button>':'')+'<div id="studyFeedback" class="small muted">章节掌握度只在答对后增加。</div>';
+if(x.mode==='listen')studySpeak();
+};
+</script>
 </body></html>
