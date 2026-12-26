@@ -800,4 +800,71 @@ $('#studyPractice').innerHTML='<div class="eyebrow">'+g+' / '+ch+' / '+m+'</div>
 if(x.mode==='listen')studySpeak();
 };
 </script>
+
+<script>
+/* Official Lobotomy Corporation abnormality roster + compact interface pass. */
+(function(){
+ const canon={
+  one:{name:'惩戒鸟（Punishing Bird）',risk:'ZAYIN',icon:'🐦',hp:38,atk:6,pe:12,desc:'森林中的小型鸟类异想体。体型不起眼，却会主动惩罚它认定的罪行。',mechanic:'本游戏适配机制：连续答错会强化其反击。',attack:'啄击',ego:'Beak'},
+  mirror:{name:'老妇人（Old Lady）',risk:'ZAYIN',icon:'👵',hp:52,atk:7,pe:16,desc:'外表是一位坐在轮椅上的老妇人。她会请求他人陪伴，并对被忽视表现出强烈反应。',mechanic:'本游戏适配机制：重复使用同类卡牌会增强其反击。',attack:'衰老诅咒',ego:'Old Faith and Promise'},
+  clock:{name:'焦化少女（Scorched Girl）',risk:'ZAYIN',icon:'🔥',hp:46,atk:5,pe:18,desc:'外形像一名被火焰包围的少女，具有强烈的自我毁灭倾向。',mechanic:'本游戏适配机制：周期性强化行动。',attack:'爆燃',ego:'Scorched Girl'},
+  orchid:{name:'大鸟（Big Bird）',risk:'HE',icon:'🦉',hp:68,atk:8,pe:22,desc:'体型巨大的鸟类异想体，持有一盏灯。它会以自己的方式守护森林。',mechanic:'本游戏适配机制：周期性造成精神伤害。',attack:'灯光凝视',ego:'Lamp'},
+  hound:{name:'小红帽雇佣兵（Little Red Riding Hooded Mercenary）',risk:'HE',icon:'🧥',hp:72,atk:9,pe:24,desc:'以童话中的小红帽为原型的雇佣兵，执着于追猎指定目标。',mechanic:'本游戏适配机制：若本回合未造成伤害，会发动连续攻击。',attack:'猎杀突击',ego:'Crimson Scar'},
+  abyss:{name:'爱的女王（The Queen of Hatred）',risk:'WAW',icon:'💗',hp:105,atk:11,pe:34,desc:'以魔法少女形象出现，渴望成为正义的英雄；情绪与认知状态会影响其行为。',mechanic:'本游戏适配机制：持续施加精神压力，低SP时威胁提高。',attack:'爱之审判',ego:'In the Name of Love and Hate'},
+  warden:{name:'贪婪王（The King of Greed）',risk:'WAW',icon:'👑',hp:78,atk:9,pe:25,desc:'与贪婪和吞噬意象相关的异想体，呈现出童话式的王者形象。',mechanic:'本游戏适配机制：连续攻击会使其积累防护。',attack:'黄金冲击',ego:'Gold Rush'},
+  blank:{name:'绝望骑士（The Knight of Despair）',risk:'WAW',icon:'🛡️',hp:58,atk:7,pe:19,desc:'身披铠甲的骑士形象，与绝望、守护和誓言有关。',mechanic:'本游戏适配机制：答错会额外损伤SP。',attack:'绝望斩击',ego:'The Sword Sharpened with Tears'},
+  traveler:{name:'微笑尸山（Mountain of Smiling Bodies）',risk:'WAW',icon:'☠️',hp:96,atk:10,pe:30,desc:'由大量尸体聚合而成的巨大异想体，会通过吞噬继续扩大自身。',mechanic:'本游戏适配机制：重复采用同类行动会使其攻击增强。',attack:'尸山吞噬',ego:'Smile'},
+  echo:{name:'一罪与百善（One Sin and Hundreds of Good Deeds）',risk:'ZAYIN',icon:'✝️',hp:74,atk:8,pe:26,desc:'十字架上的人形异想体，象征罪与救赎。其外观与表现极为安静。',mechanic:'本游戏适配机制：答错会损失能量；稳定答题可削弱其压迫。',attack:'罪之回响',ego:'Penitence'},
+  glass:{name:'没有它（Nothing There）',risk:'ALEPH',icon:'🧬',hp:102,atk:10,pe:32,desc:'极度危险的拟态型异想体，会模仿人类形态与行为，并在变化中展现攻击性。',mechanic:'本游戏适配机制：逐步适应重复的伤害类型。',attack:'拟态撕裂',ego:'Mimicry'},
+  train:{name:'寂静交响曲（The Silent Orchestra）',risk:'ALEPH',icon:'🎼',hp:138,atk:13,pe:42,desc:'与音乐和演奏相关的异想体，能够将周围空间卷入一场危险的演出。',mechanic:'本游戏适配机制：周期性蓄力发动重击，可通过攻击打断。',attack:'终曲',ego:'Da Capo'}
+ };
+ for(const e of enemies){const d=canon[e.id];if(d)Object.assign(e,d)}
+ for(const e of enemies){const g=egos.find(x=>x.id==='ego_'+e.id);if(g){g.name=e.ego;g.desc='来自'+e.name+'的E.G.O.装备。'+e.mechanic}}
+ document.title='脑叶公司 · 异想体研究终端';
+ const style=document.createElement('style');
+ style.textContent=`
+  body{background:#111;color:#e8e8e8}
+  #app{max-width:1080px;padding:12px}
+  .top{padding:5px 2px 10px;margin-bottom:10px;border-color:#343434}
+  .brand{letter-spacing:.08em;font-size:14px;color:#d8d8d8}
+  .sub{letter-spacing:0;color:#999}
+  .resources{gap:5px}
+  .resource{background:#191919;border:1px solid #333;border-radius:3px;padding:5px 8px}
+  .tabs{gap:4px;padding-bottom:8px}
+  .tab,.btn{background:#202020;border:1px solid #383838;border-radius:3px;padding:8px 10px}
+  .tab.active,.btn.primary{background:#414141;border-color:#777;color:#fff}
+  .panel{background:#191919;border:1px solid #333;border-radius:4px;padding:12px;margin-bottom:8px;box-shadow:none}
+  .panel h2,.panel h3{margin-bottom:8px}
+  .eyebrow{color:#aaa;letter-spacing:.08em}
+  .item,.choice,.card{background:#171717;border:1px solid #353535;border-radius:3px;box-shadow:none}
+  .choice{min-height:120px;padding:11px}
+  .choice:hover,.card:hover{border-color:#888}
+  .tag{border-color:#555;color:#ccc;border-radius:2px}
+  .notice{background:#202020;border-left-color:#888;color:#ddd}
+  .bar i,.progress i{filter:grayscale(1)}
+  .log{background:#111;border-color:#333}
+  #home .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #home .grid .choice:nth-child(n+3){display:none}
+  #home .panel:first-child p{max-width:680px}
+  .footer{padding:10px}
+  @media(max-width:720px){
+   #app{padding:8px}
+   .top{flex-direction:row;align-items:center;flex-wrap:wrap}
+   .resources{width:100%}
+   .resource{font-size:10px}
+   .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}
+   .tab{padding:8px 4px;font-size:11px}
+   .panel{padding:10px}
+   #home .grid{grid-template-columns:1fr 1fr}
+   .choice{min-height:105px}
+  }
+ `;
+ document.head.appendChild(style);
+ const brand=document.querySelector('.brand');if(brand)brand.textContent='LOBOTOMY CORPORATION';
+ const sub=document.querySelector('.sub');if(sub)sub.textContent='异想体研究 / E.G.O.管理终端';
+ const footer=document.querySelector('.footer');if(footer)footer.textContent='本地自动保存 · 原作异想体名录 · 战斗数值与卡牌效果为本游戏适配';
+ renderTop();if(typeof renderArchive==='function')renderArchive();if(typeof renderExtract==='function')renderExtract();
+})();
+</script>
+
 </body></html>
