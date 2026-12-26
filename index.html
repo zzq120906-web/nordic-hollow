@@ -246,4 +246,56 @@ save();renderTop();renderDeck();
 })();
 </script>
 
+
+<script>
+(function(){
+const starterOwned=['strike','focus','guard','study'];
+const rewardCards={
+one:{id:'echo_one',name:'孤鸟回响',type:'攻击',cost:1,damage:14,limit:1,desc:'造成14点RED伤害；若本回合答题全对，额外获得2研究点。',question:'单词',pe:1},
+mirror:{id:'echo_mirror',name:'镜像复写',type:'特殊',cost:1,damage:6,draw:1,limit:1,desc:'造成6点WHITE伤害并抽1张牌。',question:'语法',damageType:'WHITE'},
+clock:{id:'echo_clock',name:'停摆瞬间',type:'特殊',cost:0,energy:2,block:5,limit:1,desc:'恢复2能量并获得5点防御。',question:'短语'},
+orchid:{id:'echo_orchid',name:'静默花粉',type:'研究',cost:1,research:6,sp:3,limit:1,desc:'获得6研究点并恢复3SP。',question:'阅读'},
+hound:{id:'echo_hound',name:'纸刃追猎',type:'攻击',cost:2,damage:22,limit:1,desc:'造成22点PALE伤害。',question:'听力',damageType:'PALE'},
+abyss:{id:'echo_abyss',name:'深井凝视',type:'攻击',cost:2,damage:16,spCost:2,limit:1,desc:'消耗2SP，造成16点BLACK伤害并提取3PE。',question:'写作',damageType:'BLACK',pe:3}
+};
+allCards=function(){
+let specials=Object.values(rewardCards).filter(c=>state.owned.includes(c.id));
+return [...baseCards,...specials];
+};
+function unlockLearningCards(){
+let l=state.learn||{}, unlock=[];
+if((l['小学_单词']||0)+(l['七年级_单词']||0)>=2)unlock.push('heavy','vocab_chain','echo');
+if((l['小学_短语']||0)+(l['七年级_短语']||0)>=2)unlock.push('resolve');
+if((l['七年级_语法']||0)+(l['八年级_语法']||0)>=2)unlock.push('calm','translation');
+if((l['八年级_阅读']||0)+(l['九年级_阅读']||0)>=2)unlock.push('insight','expose','reading');
+if((l['七年级_听力']||0)+(l['八年级_听力']||0)>=2)unlock.push('listening');
+if((l['八年级_写作']||0)+(l['九年级_写作']||0)>=2)unlock.push('writing');
+if((l['九年级_单词']||0)>=2)unlock.push('pierce','quick_step');
+state.owned=[...new Set([...state.owned,...unlock])];
+}
+state.owned=[...new Set([...starterOwned,...state.owned.filter(x=>x.startsWith('echo_'))])];
+state.deck=state.deck.filter(id=>starterOwned.includes(id)||state.owned.includes(id));
+const prevRenderDeck=renderDeck;
+renderDeck=function(){
+let all=allCards().filter(c=>state.owned.includes(c.id));
+$('#deckCount').textContent=state.deck.length+'/15';
+$('#deckList').innerHTML=all.map(c=>'<div class="item"><div class="itemhead"><strong>'+c.name+'</strong><span class="tag">'+(state.deck.includes(c.id)?'已编入':'收藏')+'</span></div><p class="small muted">'+c.desc+'</p><div class="itemhead"><span class="small">能量 '+c.cost+' · '+c.type+' · 每回合限用 '+c.limit+'</span><button class="btn" onclick="toggleDeck(\\''+c.id+'\\')">'+(state.deck.includes(c.id)?'移出卡组':'加入卡组')+'</button></div></div>').join('')||'<div class="empty">尚未解锁其他卡牌。通过学习中心练习或击败异想体获得新卡。</div>';
+};
+toggleDeck=function(id){if(!state.owned.includes(id))return;let i=state.deck.indexOf(id);if(i>=0){if(state.deck.length<=1)return;state.deck.splice(i,1)}else if(state.deck.length<15)state.deck.push(id);save();renderDeck()};
+const prevStudyRecord=studyRecord;
+studyRecord=function(g,m,good){
+let k=g+'_'+m;state.learn[k]=(state.learn[k]||0)+(good?1:0);
+if(good){state.rp+=1;$('#studyFeedback').textContent='回答正确，研究点 +1。';}
+else $('#studyFeedback').textContent='回答错误，正确答案：'+(window.studyQuestion.a?.[window.studyQuestion.ok]||window.studyQuestion.answer);
+unlockLearningCards();save();renderStudy();
+};
+const prevFinish=finish;
+finish=function(win){
+let f=state.fight;if(win&&f){let reward=rewardCards[f.enemy];if(reward&&!state.owned.includes(reward.id)){state.owned.push(reward.id);log('击败奖励：解锁特殊卡牌「'+reward.name+'」。')}}
+prevFinish(win);renderDeck();
+};
+renderDeck();
+})();
+</script>
+
 </body></html>
